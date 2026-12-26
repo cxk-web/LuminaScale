@@ -583,9 +583,134 @@ static ncnn::Net* ensure_fp32_fallback_net(
     }
 }
 
+// Fast separable Lanczos3 per-tile downsampler (pure ASCII).
+// Resamples a tile's native-scale patch directly into its disjoint target rectangle
+// inside final RGB output, eliminating full-frame 4x intermediate RAM allocations.
+static inline double tile_lanczos3_weight(double x) noexcept {
+    x = std::abs(x);
+    if (x < 1e-8) return 1.0;
+    if (x >= 3.0) return 0.0;
+    constexpr double kPi = 3.14159265358979323846;
+    const double px = kPi * x;
+    const double px3 = px / 3.0;
+    return (std::sin(px) / px) * (std::sin(px3) / px3);
+}
+
+static void downsample_tile_lanczos3_rgb(
+    const uint8_t* patch_rgb,
+    int32_t patch_stride,
+    int32_t valid_patch_w,
+    int32_t valid_patch_h,
+    int32_t patch_off_x,
+    int32_t patch_off_y,
+    double ratio_x,
+    double ratio_y,
+    uint8_t* dst_rgb,
+    int32_t dst_w,
+    int32_t dst_x0,
+    int32_t dst_y0,
+    int32_t dst_x1,
+    int32_t dst_y1
+) {
+    const int32_t tw = dst_x1 - dst_x0;
+    const int32_t th = dst_y1 - dst_y0;
+    if (tw <= 0 || th <= 0 || valid_patch_w <= 0 || valid_patch_h <= 0 ||
+        patch_stride < valid_patch_w) return;
+
+    const double support_x = 3.0 * ratio_x;
+    const double support_y = 3.0 * ratio_y;
+    const int32_t max_taps_x = static_cast<int32_t>(std::ceil(support_x * 2.0)) + 2;
+    const int32_t max_taps_y = static_cast<int32_t>(std::ceil(support_y * 2.0)) + 2;
+
+    // Precompute horizontal filter taps (clamped strictly to valid_patch_w to exclude alignment padding)
+    std::vector<int32_t> hx_start(static_cast<size_t>(tw));
+    std::vector<int32_t> hx_count(static_cast<size_t>(tw));
+    std::vector<float> hx_weights(static_cast<size_t>(tw) * static_cast<size_t>(max_taps_x));
+    for (int32_t i = 0; i < tw; ++i) {
+        const double center = (static_cast<double>(dst_x0 + i) + 0.5) * ratio_x - 0.5 - static_cast<double>(patch_off_x);
+        const int32_t x_lo = std::max<int32_t>(0, static_cast<int32_t>(std::floor(center - support_x)) + 1);
+        const int32_t x_hi = std::min<int32_t>(valid_patch_w - 1, static_cast<int32_t>(std::floor(center + support_x)));
+        hx_start[static_cast<size_t>(i)] = x_lo;
+        const int32_t cnt = std::max<int32_t>(1, x_hi - x_lo + 1);
+        hx_count[static_cast<size_t>(i)] = cnt;
+        double sum = 0.0;
+        float* wptr = hx_weights.data() + static_cast<size_t>(i) * static_cast<size_t>(max_taps_x);
+        for (int32_t k = 0; k < cnt; ++k) {
+            const double w = tile_lanczos3_weight((static_cast<double>(x_lo + k) - center) / ratio_x);
+            wptr[k] = static_cast<float>(w);
+            sum += w;
+        }
+        const float inv = sum > 1e-8 ? static_cast<float>(1.0 / sum) : 1.0f;
+        for (int32_t k = 0; k < cnt; ++k) wptr[k] *= inv;
+    }
+
+    // Determine exact vertical valid native row range needed inside patch_rgb
+    const double ny_first = (static_cast<double>(dst_y0) + 0.5) * ratio_y - 0.5 - static_cast<double>(patch_off_y);
+    const double ny_last = (static_cast<double>(dst_y1 - 1) + 0.5) * ratio_y - 0.5 - static_cast<double>(patch_off_y);
+    const int32_t py_min = std::max<int32_t>(0, static_cast<int32_t>(std::floor(ny_first - support_y)) + 1);
+    const int32_t py_max = std::min<int32_t>(valid_patch_h - 1, static_cast<int32_t>(std::floor(ny_last + support_y)));
+    const int32_t py_span = py_max - py_min + 1;
+    if (py_span <= 0) return;
+
+    // Pass 1: horizontal resample into compact tile temp buffer (using patch_stride for row addressing)
+    std::vector<float> tmp(static_cast<size_t>(py_span) * static_cast<size_t>(tw) * 3);
+    for (int32_t r = 0; r < py_span; ++r) {
+        const uint8_t* src_row = patch_rgb + static_cast<size_t>(py_min + r) * static_cast<size_t>(patch_stride) * 3;
+        float* tmp_row = tmp.data() + static_cast<size_t>(r) * static_cast<size_t>(tw) * 3;
+        for (int32_t i = 0; i < tw; ++i) {
+            const int32_t x0 = hx_start[static_cast<size_t>(i)];
+            const int32_t cnt = hx_count[static_cast<size_t>(i)];
+            const float* wptr = hx_weights.data() + static_cast<size_t>(i) * static_cast<size_t>(max_taps_x);
+            float r0 = 0.0f, g0 = 0.0f, b0 = 0.0f;
+            for (int32_t k = 0; k < cnt; ++k) {
+                const float w = wptr[k];
+                const uint8_t* p = src_row + static_cast<size_t>(x0 + k) * 3;
+                r0 += static_cast<float>(p[0]) * w;
+                g0 += static_cast<float>(p[1]) * w;
+                b0 += static_cast<float>(p[2]) * w;
+            }
+            tmp_row[static_cast<size_t>(i) * 3 + 0] = r0;
+            tmp_row[static_cast<size_t>(i) * 3 + 1] = g0;
+            tmp_row[static_cast<size_t>(i) * 3 + 2] = b0;
+        }
+    }
+
+    // Pass 2: vertical resample directly into disjoint destination region
+    std::vector<float> vy_weights(static_cast<size_t>(max_taps_y));
+    for (int32_t j = 0; j < th; ++j) {
+        const double center = (static_cast<double>(dst_y0 + j) + 0.5) * ratio_y - 0.5 - static_cast<double>(patch_off_y);
+        const int32_t y_lo = std::max<int32_t>(py_min, static_cast<int32_t>(std::floor(center - support_y)) + 1);
+        const int32_t y_hi = std::min<int32_t>(py_max, static_cast<int32_t>(std::floor(center + support_y)));
+        const int32_t cnt = std::max<int32_t>(1, y_hi - y_lo + 1);
+        double sum = 0.0;
+        for (int32_t k = 0; k < cnt; ++k) {
+            const double w = tile_lanczos3_weight((static_cast<double>(y_lo + k) - center) / ratio_y);
+            vy_weights[static_cast<size_t>(k)] = static_cast<float>(w);
+            sum += w;
+        }
+        const float inv = sum > 1e-8 ? static_cast<float>(1.0 / sum) : 1.0f;
+        for (int32_t k = 0; k < cnt; ++k) vy_weights[static_cast<size_t>(k)] *= inv;
+
+        uint8_t* out_row = dst_rgb + (static_cast<size_t>(dst_y0 + j) * static_cast<size_t>(dst_w) + static_cast<size_t>(dst_x0)) * 3;
+        for (int32_t i = 0; i < tw; ++i) {
+            float r0 = 0.0f, g0 = 0.0f, b0 = 0.0f;
+            for (int32_t k = 0; k < cnt; ++k) {
+                const float w = vy_weights[static_cast<size_t>(k)];
+                const float* tp = tmp.data() + (static_cast<size_t>((y_lo - py_min) + k) * static_cast<size_t>(tw) + static_cast<size_t>(i)) * 3;
+                r0 += tp[0] * w;
+                g0 += tp[1] * w;
+                b0 += tp[2] * w;
+            }
+            out_row[static_cast<size_t>(i) * 3 + 0] = static_cast<uint8_t>(std::clamp(r0 + 0.5f, 0.0f, 255.0f));
+            out_row[static_cast<size_t>(i) * 3 + 1] = static_cast<uint8_t>(std::clamp(g0 + 0.5f, 0.0f, 255.0f));
+            out_row[static_cast<size_t>(i) * 3 + 2] = static_cast<uint8_t>(std::clamp(b0 + 0.5f, 0.0f, 255.0f));
+        }
+    }
+}
+
 // Shared tiled Vulkan ncnn RGB runner with deep-RRDBNet VRAM cap, OOM backoff ladder,
-// raised-cosine feathered overlap blending across tile seams, and automatic per-tile FP32 NaN guard.
-// Supports 1x neural demoire, primary upscaler (single or weight-blended), and secondary cross-arch blend net.
+// raised-cosine feathered overlap blending across tile seams, per-tile Lanczos3 downscaling
+// when out_w/out_h < src*scale (including odd-dimension even-rounded targets), and FP32 NaN guard.
 static int32_t run_tiled_ncnn_rgb(
     lumina::EngineImpl* impl,
     ncnn::Net* net,
@@ -594,21 +719,31 @@ static int32_t run_tiled_ncnn_rgb(
     const uint8_t* rgb_in,
     int32_t src_w,
     int32_t src_h,
-    std::vector<uint8_t>& native_out
+    std::vector<uint8_t>& native_out,
+    int32_t target_out_w = 0,
+    int32_t target_out_h = 0
 ) {
     if (!net || scale < 1 || scale > 4 || src_w <= 0 || src_h <= 0 ||
         src_w > 16384 || src_h > 16384) {
         lumina::set_last_error("Unsupported scale or dimensions exceed safe allocation bounds");
         return -4;
     }
-    const uint64_t native_w_u64 = static_cast<uint64_t>(src_w) * static_cast<uint64_t>(scale);
-    const uint64_t native_h_u64 = static_cast<uint64_t>(src_h) * static_cast<uint64_t>(scale);
+    const uint64_t full_native_w_u64 = static_cast<uint64_t>(src_w) * static_cast<uint64_t>(scale);
+    const uint64_t full_native_h_u64 = static_cast<uint64_t>(src_h) * static_cast<uint64_t>(scale);
+    const bool tile_downsample =
+        target_out_w > 0 && target_out_h > 0 &&
+        static_cast<uint64_t>(target_out_w) < full_native_w_u64 &&
+        static_cast<uint64_t>(target_out_h) < full_native_h_u64;
+    const uint64_t native_w_u64 = tile_downsample ? static_cast<uint64_t>(target_out_w) : full_native_w_u64;
+    const uint64_t native_h_u64 = tile_downsample ? static_cast<uint64_t>(target_out_h) : full_native_h_u64;
     if (native_w_u64 > 32768ULL || native_h_u64 > 32768ULL) {
         lumina::set_last_error("Upscaled output dimensions overflow safe 32K limit");
         return -5;
     }
     const int32_t native_w = static_cast<int32_t>(native_w_u64);
     const int32_t native_h = static_cast<int32_t>(native_h_u64);
+    const double ratio_x = static_cast<double>(full_native_w_u64) / static_cast<double>(native_w);
+    const double ratio_y = static_cast<double>(full_native_h_u64) / static_cast<double>(native_h);
     native_out.resize(static_cast<size_t>(native_w_u64) * static_cast<size_t>(native_h_u64) * 3);
 
     if (net->input_indexes().empty() || net->output_indexes().empty()) {
@@ -680,10 +815,10 @@ static int32_t run_tiled_ncnn_rgb(
             }
         }
 
-        // Sparse feathered seam-band tables (active only when >=2 tiles exist).
+        // Sparse feathered seam-band tables (active only when >=2 tiles exist and not tile-downsampling).
         // Interior pixels (~95%+) still copy directly with memcpy; only narrow 2*f_dst
         // seam strips use raised-cosine weighted blending (saves ~18x RAM vs full float frame).
-        const bool use_feather = jobs.size() >= 2 && pad >= 4;
+        const bool use_feather = !tile_downsample && jobs.size() >= 2 && pad >= 4;
         const int32_t feather_src = use_feather
             ? std::clamp(pad == 10 ? 4 : std::min(6, pad / 2), 1, std::max(1, std::min(pad / 2, tile / 4)))
             : 0;
@@ -902,7 +1037,36 @@ static int32_t run_tiled_ncnn_rgb(
                 out_patch.resize(static_cast<size_t>(expected_out_w) * expected_out_h * 3);
                 out_mat.to_pixels(out_patch.data(), ncnn::Mat::PIXEL_RGB);
 
-                if (!use_feather || f_dst <= 0) {
+                if (tile_downsample) {
+                    const int32_t dst_x0 = static_cast<int32_t>(
+                        (static_cast<int64_t>(tx) * native_w) / src_w);
+                    const int32_t dst_y0 = static_cast<int32_t>(
+                        (static_cast<int64_t>(ty) * native_h) / src_h);
+                    const int32_t next_tx = std::min(src_w, tx + tile);
+                    const int32_t next_ty = std::min(src_h, ty + tile);
+                    const int32_t dst_x1 = static_cast<int32_t>(
+                        (static_cast<int64_t>(next_tx) * native_w) / src_w);
+                    const int32_t dst_y1 = static_cast<int32_t>(
+                        (static_cast<int64_t>(next_ty) * native_h) / src_h);
+                    const int32_t valid_patch_w = std::min(expected_out_w, tw * scale);
+                    const int32_t valid_patch_h = std::min(expected_out_h, th * scale);
+                    downsample_tile_lanczos3_rgb(
+                        out_patch.data(),
+                        expected_out_w,
+                        valid_patch_w,
+                        valid_patch_h,
+                        x0 * scale,
+                        y0 * scale,
+                        ratio_x,
+                        ratio_y,
+                        native_out.data(),
+                        native_w,
+                        dst_x0,
+                        dst_y0,
+                        dst_x1,
+                        dst_y1
+                    );
+                } else if (!use_feather || f_dst <= 0) {
                     const int32_t valid_x0 = (tx - x0) * scale;
                     const int32_t valid_y0 = (ty - y0) * scale;
                     const int32_t valid_w = std::min(tile, src_w - tx) * scale;
@@ -1971,12 +2135,29 @@ static int32_t lumina_upscale_frame_impl(
         int32_t native_h = src_h;
         if (impl->upscaler_loaded && impl->upscaler_net && target_scale > 1) {
             const int32_t scale = impl->upscaler_native_scale;
-            const int32_t up_rc = run_upscaler_with_tta_rgb(
-                impl, rgb_in.data(), src_w, src_h, native_out
-            );
-            if (up_rc != 0) return up_rc;
-            native_w = src_w * scale;
-            native_h = src_h * scale;
+            const bool can_tile_downsample =
+                (dst_w > 0 && dst_h > 0) &&
+                (dst_w < src_w * scale && dst_h < src_h * scale) &&
+                (static_cast<double>(src_w * scale) / static_cast<double>(dst_w) <= 2.5) &&
+                (static_cast<double>(src_h * scale) / static_cast<double>(dst_h) <= 2.5) &&
+                (impl->upscaler_tta_mode <= 1) &&
+                !(impl->upscaler_blend_mode == 2 && impl->upscaler_blend_net);
+            if (can_tile_downsample) {
+                const int32_t up_rc = run_tiled_ncnn_rgb(
+                    impl, impl->upscaler_net.get(), scale, UpscalerNetSlot::kUpscaler,
+                    rgb_in.data(), src_w, src_h, native_out, dst_w, dst_h
+                );
+                if (up_rc != 0) return up_rc;
+                native_w = dst_w;
+                native_h = dst_h;
+            } else {
+                const int32_t up_rc = run_upscaler_with_tta_rgb(
+                    impl, rgb_in.data(), src_w, src_h, native_out
+                );
+                if (up_rc != 0) return up_rc;
+                native_w = src_w * scale;
+                native_h = src_h * scale;
+            }
         } else {
             native_out.swap(rgb_in);
         }

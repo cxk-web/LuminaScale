@@ -184,12 +184,16 @@ void flush_vk_pipeline_caches_locked() {
 #endif
 
 // Caller must hold g_vk_init_mutex.
-void ensure_vk_instance_locked() {
+bool ensure_vk_instance_locked() {
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
     if (!g_vk_initialized) {
-        ncnn::create_gpu_instance();
-        g_vk_initialized = true;
+        if (ncnn::create_gpu_instance() == 0) {
+            g_vk_initialized = true;
+        }
     }
+    return g_vk_initialized;
+#else
+    return false;
 #endif
 }
 } // namespace
@@ -205,9 +209,11 @@ const char* get_last_error() {
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
 bool acquire_shared_vk_device(int32_t& out_gpu_index, ncnn::VulkanDevice*& out_vkdev) {
     std::lock_guard<std::mutex> lock(g_vk_init_mutex);
-    ensure_vk_instance_locked();
-    if (ncnn::get_gpu_count() <= 0) return false;
+    if (!ensure_vk_instance_locked()) return false;
+    const int gpu_count = ncnn::get_gpu_count();
+    if (gpu_count <= 0) return false;
     const int32_t idx = ncnn::get_default_gpu_index();
+    if (idx < 0 || idx >= gpu_count) return false;
     ncnn::VulkanDevice* dev = ncnn::get_gpu_device(idx);
     if (!dev) return false;
     ++g_active_engines;
@@ -229,10 +235,17 @@ void release_shared_vk_device() {
 
 static int32_t choose_tile_size(uint64_t vram_bytes) {
     constexpr uint64_t GB = 1024ULL * 1024ULL * 1024ULL;
+#if defined(__ANDROID__)
+    // Mobile unified memory: conservative tiles prevent Adreno/Mali Vulkan OOM kills.
+    if (vram_bytes >= 6 * GB) return 192;
+    if (vram_bytes >= 3 * GB) return 128;
+    return 96;
+#else
     if (vram_bytes >= 7 * GB) return 512;
     if (vram_bytes >= 4 * GB) return 256;
     if (vram_bytes >= 2 * GB) return 192;
     return 128;
+#endif
 }
 
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
@@ -278,7 +291,7 @@ LUMINA_API const char* lumina_last_error(void) try {
 LUMINA_API int32_t lumina_get_gpu_count(void) try {
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
     std::lock_guard<std::mutex> lock(lumina::g_vk_init_mutex);
-    lumina::ensure_vk_instance_locked();
+    if (!lumina::ensure_vk_instance_locked()) return 0;
     return ncnn::get_gpu_count();
 #else
     return 0;
@@ -303,7 +316,10 @@ LUMINA_API int32_t lumina_probe_gpu_detail(int32_t index, LuminaGpuDetail* out_d
 
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
     std::lock_guard<std::mutex> lock(lumina::g_vk_init_mutex);
-    lumina::ensure_vk_instance_locked();
+    if (!lumina::ensure_vk_instance_locked()) {
+        lumina::set_last_error("Vulkan initialization failed");
+        return -3;
+    }
     const int gpu_count = ncnn::get_gpu_count();
     if (index < 0 || index >= gpu_count) {
         lumina::set_last_error("gpu index out of range");
@@ -350,18 +366,19 @@ LUMINA_API int32_t lumina_probe_gpu(LuminaGpuInfo* out_info) try {
 
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
     std::lock_guard<std::mutex> lock(lumina::g_vk_init_mutex);
-    lumina::ensure_vk_instance_locked();
-    const int gpu_count = ncnn::get_gpu_count();
-    if (gpu_count > 0) {
-        const int best_idx = ncnn::get_default_gpu_index();
-        const ncnn::GpuInfo& info = ncnn::get_gpu_info(best_idx);
-        const uint64_t vram = lumina::query_vk_device_local_vram(info);
-        out_info->gpu_index = best_idx;
-        std::strncpy(out_info->gpu_name, info.device_name(), sizeof(out_info->gpu_name) - 1);
-        out_info->vulkan_available = 1;
-        out_info->vram_bytes = vram;
-        out_info->recommended_tile_size = lumina::choose_tile_size(vram);
-        return 0;
+    if (lumina::ensure_vk_instance_locked()) {
+        const int gpu_count = ncnn::get_gpu_count();
+        const int best_idx = gpu_count > 0 ? ncnn::get_default_gpu_index() : -1;
+        if (best_idx >= 0 && best_idx < gpu_count) {
+            const ncnn::GpuInfo& info = ncnn::get_gpu_info(best_idx);
+            const uint64_t vram = lumina::query_vk_device_local_vram(info);
+            out_info->gpu_index = best_idx;
+            std::strncpy(out_info->gpu_name, info.device_name(), sizeof(out_info->gpu_name) - 1);
+            out_info->vulkan_available = 1;
+            out_info->vram_bytes = vram;
+            out_info->recommended_tile_size = lumina::choose_tile_size(vram);
+            return 0;
+        }
     }
 #endif
 
@@ -392,32 +409,43 @@ LUMINA_API LuminaEngine* lumina_engine_create(int32_t gpu_index, int32_t tile_si
     impl->use_fp16 = (use_fp16 != 0);
 
 #if LUMINA_HAS_NCNN && NCNN_VULKAN
-    if (gpu_index >= 0) {
-        lumina::ensure_vk_instance_locked();
-        if (gpu_index < ncnn::get_gpu_count()) {
-            impl->vulkan_ready = true;
-            impl->vkdev = ncnn::get_gpu_device(gpu_index);
-            if (impl->vkdev) {
-                impl->blob_vkallocator = impl->vkdev->acquire_blob_allocator();
-                impl->staging_vkallocator = impl->vkdev->acquire_staging_allocator();
-                if (impl->vkdev->info.compute_queue_count() >= 2) {
-                    impl->blob_vkallocator2 = impl->vkdev->acquire_blob_allocator();
-                    impl->staging_vkallocator2 = impl->vkdev->acquire_staging_allocator();
+    if (gpu_index >= 0 && lumina::ensure_vk_instance_locked()) {
+        const int gpu_count = ncnn::get_gpu_count();
+        if (gpu_index < gpu_count) {
+            ncnn::VulkanDevice* dev = ncnn::get_gpu_device(gpu_index);
+            if (dev) {
+                ncnn::VkAllocator* blob_alloc = dev->acquire_blob_allocator();
+                ncnn::VkAllocator* staging_alloc = dev->acquire_staging_allocator();
+                if (blob_alloc && staging_alloc) {
+                    impl->vkdev = dev;
+                    impl->blob_vkallocator = blob_alloc;
+                    impl->staging_vkallocator = staging_alloc;
+                    impl->vulkan_ready = true;
+                    if (dev->info.compute_queue_count() >= 2) {
+                        impl->blob_vkallocator2 = dev->acquire_blob_allocator();
+                        impl->staging_vkallocator2 = dev->acquire_staging_allocator();
+                    }
+                    auto& cache_slot = lumina::g_vk_pipeline_caches[gpu_index];
+                    if (!cache_slot.cache) {
+                        cache_slot.cache = std::make_unique<ncnn::PipelineCache>(impl->vkdev);
+                        cache_slot.disk_eligible = !impl->vkdev->info.bug_corrupted_online_pipeline_cache();
+                        cache_slot.filename = lumina::build_vk_cache_filename(impl->vkdev->info);
+                        cache_slot.loaded_path.clear();
+                        cache_slot.last_saved_size = 0;
+                        lumina::load_vk_cache_from_disk_locked(cache_slot);
+                    } else if (cache_slot.loaded_path.empty() && !lumina::g_vk_pipeline_cache_dir.empty()) {
+                        lumina::load_vk_cache_from_disk_locked(cache_slot);
+                    }
+                    impl->pipeline_cache = cache_slot.cache.get();
+                } else {
+                    if (blob_alloc) dev->reclaim_blob_allocator(blob_alloc);
+                    if (staging_alloc) dev->reclaim_staging_allocator(staging_alloc);
                 }
-                auto& cache_slot = lumina::g_vk_pipeline_caches[gpu_index];
-                if (!cache_slot.cache) {
-                    cache_slot.cache = std::make_unique<ncnn::PipelineCache>(impl->vkdev);
-                    cache_slot.disk_eligible = !impl->vkdev->info.bug_corrupted_online_pipeline_cache();
-                    cache_slot.filename = lumina::build_vk_cache_filename(impl->vkdev->info);
-                    cache_slot.loaded_path.clear();
-                    cache_slot.last_saved_size = 0;
-                    lumina::load_vk_cache_from_disk_locked(cache_slot);
-                } else if (cache_slot.loaded_path.empty() && !lumina::g_vk_pipeline_cache_dir.empty()) {
-                    lumina::load_vk_cache_from_disk_locked(cache_slot);
-                }
-                impl->pipeline_cache = cache_slot.cache.get();
             }
         }
+    }
+    if (!impl->vulkan_ready) {
+        impl->use_fp16 = false; // Conservative FP32 on CPU fallback
     }
 #endif
     ++lumina::g_active_engines;

@@ -27,7 +27,8 @@ try {
     $FlutterExe = if (Test-Path "D:\tools\flutter\bin\flutter.bat") { "D:\tools\flutter\bin\flutter.bat" } else { "flutter" }
     $env:ANDROID_HOME = "D:\tools\Android\Sdk"
     $env:ANDROID_SDK_ROOT = "D:\tools\Android\Sdk"
-    $env:JAVA_HOME = "D:\tools\jdk\temurin-17"
+    $env:ANDROID_NDK_HOME = "D:\tools\Android\Sdk\ndk\30.0.16248370"
+    $env:JAVA_HOME = if (Test-Path "D:\tools\jdk\jdk-21.0.12.1+1") { "D:\tools\jdk\jdk-21.0.12.1+1" } else { "D:\tools\jdk\temurin-17" }
 
     if (-not $Windows -and -not $Android) {
         $Windows = $true

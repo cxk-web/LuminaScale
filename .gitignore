@@ -42,3 +42,6 @@ COLLAB_LOG.md
 *.msix
 *.exe
 !scripts/*.exe
+*.jks
+*.keystore
+android/key.properties

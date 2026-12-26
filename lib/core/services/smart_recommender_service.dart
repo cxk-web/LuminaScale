@@ -1,4 +1,5 @@
 import 'installed_runtime.dart';
+import 'android_media_bridge.dart';
 import 'semantic_vision_service.dart';
 import 'smart_learning_service.dart';
 import 'dart:async';
@@ -2329,19 +2330,20 @@ class SmartRecommenderService {
         : media.kind == MediaKind.video && duration >= 0.6
         ? [duration * .16, duration * .50, duration * .84]
         : [0.0];
-    Uint8List? raw = await _grab(media.path, times);
+    final isVid = media.kind == MediaKind.video;
+    Uint8List? raw = await _grab(media.path, times, isVideo: isVid);
     if (raw == null && times.length > 3 && duration >= 1.0) {
       raw = await _grab(media.path, [
         duration * .16,
         duration * .51,
         duration * .83,
-      ]);
+      ], isVideo: isVid);
     }
     if (raw == null && times.length > 1) {
-      final fallbackSec = media.kind == MediaKind.video && duration > 0.5
+      final fallbackSec = isVid && duration > 0.5
           ? math.min(2.0, duration * 0.25)
           : 0.0;
-      raw = await _grab(media.path, [fallbackSec]);
+      raw = await _grab(media.path, [fallbackSec], isVideo: isVid);
     }
     if (raw == null) return null;
     final useSemantic = SemanticVisionService.enabled;
@@ -2350,7 +2352,18 @@ class SmartRecommenderService {
 
   static const _frameSize = 256 * 256 * 3;
 
-  static Future<Uint8List?> _grab(String path, List<double> times) async {
+  static Future<Uint8List?> _grab(
+    String path,
+    List<double> times, {
+    bool isVideo = false,
+  }) async {
+    if (Platform.isAndroid) {
+      return AndroidMediaBridge.sampleSmartPatches(
+        srcPath: path,
+        isVideo: isVideo,
+        times: times,
+      );
+    }
     final filters = <String>[];
     for (int i = 0; i < times.length; i++) {
       filters.add(

@@ -359,18 +359,21 @@ class AudioStudioService {
     final sep = Platform.pathSeparator;
     final normRel = relativeSubpath.replaceAll('/', sep);
     final roots = <String>[
+      LuminaNcnnFfi.resolveModelsCacheDir(),
       if (InstalledRuntime.cache != null) InstalledRuntime.cache!.path,
-      '${Directory.current.path}${sep}models_cache',
+      if (!Platform.isAndroid) '${Directory.current.path}${sep}models_cache',
     ];
-    try {
-      var dir = File(Platform.resolvedExecutable).parent;
-      for (int i = 0; i < 6; i++) {
-        roots.add('${dir.path}${sep}models_cache');
-        final parent = dir.parent;
-        if (parent.path == dir.path) break;
-        dir = parent;
-      }
-    } catch (_) {}
+    if (!Platform.isAndroid) {
+      try {
+        var dir = File(Platform.resolvedExecutable).parent;
+        for (int i = 0; i < 6; i++) {
+          roots.add('${dir.path}${sep}models_cache');
+          final parent = dir.parent;
+          if (parent.path == dir.path) break;
+          dir = parent;
+        }
+      } catch (_) {}
+    }
 
     final seen = <String>{};
     for (final r in roots) {

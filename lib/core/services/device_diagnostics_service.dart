@@ -1,3 +1,4 @@
+import 'android_media_bridge.dart';
 import 'installed_runtime.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -266,21 +267,33 @@ class DeviceDiagnosticsService {
     if (ffmpeg.available) {
       final hwText = ffmpeg.hardwareEncoders.isNotEmpty
           ? '可用 · 硬编 ${ffmpeg.hardwareEncoders.join(' / ')}'
-          : '可用（仅 CPU 软编，未检测到 NVENC / QSV / AMF）';
+          : Platform.isAndroid
+              ? '可用（Codec2 软编模式 · H.264 / HEVC）'
+              : '可用（仅 CPU 软编，未检测到 NVENC / QSV / AMF）';
+      final hwDetail = (Platform.isAndroid && ffmpeg.hardwareEncoders.isEmpty)
+          ? '当前环境（如电脑模拟器）未暴露手机硬编器，已自动走系统软编；装到骁龙/天玑/麒麟等真机后将自动切换硬件加速编码。'
+          : null;
       engineLines.add(
         EngineCheckLine(
-          label: '视频编解码引擎 (FFmpeg)',
+          label: Platform.isAndroid
+              ? '视频编解码引擎 (MediaCodec)'
+              : '视频编解码引擎 (FFmpeg)',
           statusText: hwText,
           severity: ffmpeg.hardwareEncoders.isNotEmpty
               ? CheckSeverity.ready
               : CheckSeverity.warning,
+          detail: hwDetail,
         ),
       );
     } else {
       engineLines.add(
-        const EngineCheckLine(
-          label: '视频编解码引擎 (FFmpeg)',
-          statusText: '缺失（系统 PATH 中未找到 ffmpeg / ffprobe）',
+        EngineCheckLine(
+          label: Platform.isAndroid
+              ? '视频编解码引擎 (MediaCodec)'
+              : '视频编解码引擎 (FFmpeg)',
+          statusText: Platform.isAndroid
+              ? '未检测到可用的 Android H.264 / HEVC 编码器'
+              : '缺失（系统 PATH 中未找到 ffmpeg / ffprobe）',
           severity: CheckSeverity.missing,
         ),
       );
@@ -326,93 +339,170 @@ class DeviceDiagnosticsService {
             ),
     );
 
-    // Feature readiness matrix (inspired by ALH Pro 功能自检)
-    final features = <FeatureCheckItem>[
-      FeatureCheckItem(
-        name: '图片超分（实拍 / 通用）',
-        statusText: (primaryGpu.nativeLibraryLoaded && hasPhotoSr && ffmpeg.available)
-            ? '可用'
-            : '不可用',
-        severity: (primaryGpu.nativeLibraryLoaded && hasPhotoSr && ffmpeg.available)
-            ? CheckSeverity.ready
-            : CheckSeverity.missing,
-        detail: hasPhotoSr
-            ? 'Real-ESRGAN x4+ / AnimeVideo v3 (${vulkanReady ? 'Vulkan GPU' : 'CPU'})'
-            : '缺少超分模型权重',
-      ),
-      FeatureCheckItem(
-        name: '动漫超分（x2 / x3 / x4 原生）',
-        statusText: (primaryGpu.nativeLibraryLoaded && hasAnimeSr && ffmpeg.available)
-            ? '可用'
-            : '不可用',
-        severity: (primaryGpu.nativeLibraryLoaded && hasAnimeSr && ffmpeg.available)
-            ? CheckSeverity.ready
-            : CheckSeverity.missing,
-        detail: hasAnimeSr
-            ? 'AnimeVideo v3 原生三档 + Real-ESRGAN Anime'
-            : '缺少动漫模型权重',
-      ),
-      FeatureCheckItem(
-        name: '实时 AI 分屏对比',
-        statusText: (vulkanReady && (hasPhotoSr || hasAnimeSr) && ffmpeg.available)
-            ? '可用'
-            : (ffmpeg.available ? '降级可用' : '不可用'),
-        severity: (vulkanReady && (hasPhotoSr || hasAnimeSr) && ffmpeg.available)
-            ? CheckSeverity.ready
-            : (ffmpeg.available ? CheckSeverity.warning : CheckSeverity.missing),
-        detail: vulkanReady
-            ? '960px 智能视口采样 · 1~2s 出图'
-            : '无 Vulkan GPU，回退 CPU 预览',
-      ),
-      FeatureCheckItem(
-        name: '视频超分与硬件加速编码',
-        statusText: !ffmpeg.available
-            ? '不可用'
-            : (ffmpeg.hardwareEncoders.isNotEmpty ? '可用' : '软编可用'),
-        severity: !ffmpeg.available
-            ? CheckSeverity.missing
-            : (ffmpeg.hardwareEncoders.isNotEmpty
-                ? CheckSeverity.ready
-                : CheckSeverity.warning),
-        detail: ffmpeg.hardwareEncoders.isNotEmpty
-            ? '硬编就绪: ${ffmpeg.hardwareEncoders.take(3).join(' / ')}'
-            : '使用 libx265 / libx264 软编',
-      ),
-      FeatureCheckItem(
-        name: '视频 AI 光流补帧 (RIFE)',
-        statusText: hasRife ? '可用' : '待下载权重',
-        severity: hasRife ? CheckSeverity.ready : CheckSeverity.missing,
-        detail: hasRife
-            ? 'RIFE ncnn Vulkan 任意倍率光流补帧已就绪'
-            : 'models_cache 缺少 RIFE 权重（可一键补充）',
-      ),
-      FeatureCheckItem(
-        name: '批量队列与精确规格探测',
-        statusText: ffmpeg.ffprobeAvailable ? '可用' : '受限',
-        severity: ffmpeg.ffprobeAvailable
-            ? CheckSeverity.ready
-            : CheckSeverity.warning,
-        detail: ffmpeg.ffprobeAvailable
-            ? 'ffprobe 全格式精确探测 + 实时空间水位估算'
-            : '缺少 ffprobe，仅可基础探测',
-      ),
-      FeatureCheckItem(
-        name: 'Anime4K v4 极速着色器 (336KB)',
-        statusText: ffmpeg.libplaceboAvailable ? '可用' : '需 libplacebo',
-        severity: ffmpeg.libplaceboAvailable
-            ? CheckSeverity.ready
-            : CheckSeverity.warning,
-        detail: ffmpeg.libplaceboAvailable
-            ? '内置 MIT GLSL 着色器 + Vulkan libplacebo 实时就绪'
-            : '当前 FFmpeg 未编译 libplacebo 滤镜，自动回退 Lanczos',
-      ),
-      const FeatureCheckItem(
-        name: '异空间流式管线与原生拖放',
-        statusText: '可用',
-        severity: CheckSeverity.ready,
-        detail: '≤2 分钟零临时帧直通 + Win32 OLE 拖放文件夹',
-      ),
-    ];
+    // Feature readiness matrix (platform-accurate for Android vs Desktop)
+    final features = Platform.isAndroid
+        ? <FeatureCheckItem>[
+            FeatureCheckItem(
+              name: '图片超分（实拍 / 通用）',
+              statusText: (primaryGpu.nativeLibraryLoaded && hasPhotoSr)
+                  ? '可用'
+                  : '待补充模型',
+              severity: (primaryGpu.nativeLibraryLoaded && hasPhotoSr)
+                  ? CheckSeverity.ready
+                  : CheckSeverity.missing,
+              detail: hasPhotoSr
+                  ? 'Real-ESRGAN v3 / Upscayl Lite SPAN (${vulkanReady ? 'Vulkan GPU' : 'CPU'})'
+                  : '请在「模型工坊」一键拉取实拍超分权重',
+            ),
+            FeatureCheckItem(
+              name: '动漫超分（2× / 3× / 4× 原生）',
+              statusText: (primaryGpu.nativeLibraryLoaded && hasAnimeSr)
+                  ? '可用'
+                  : '待补充模型',
+              severity: (primaryGpu.nativeLibraryLoaded && hasAnimeSr)
+                  ? CheckSeverity.ready
+                  : CheckSeverity.missing,
+              detail: hasAnimeSr
+                  ? 'AnimeVideo v3 原生三档 + Real-CUGAN SE（离线就绪）'
+                  : '请在「模型工坊」一键拉取动漫超分权重',
+            ),
+            FeatureCheckItem(
+              name: '触控分屏前后对比',
+              statusText: primaryGpu.nativeLibraryLoaded ? '可用' : '受限',
+              severity: primaryGpu.nativeLibraryLoaded
+                  ? CheckSeverity.ready
+                  : CheckSeverity.warning,
+              detail: '处理完成后一键左右滑动对比原图与 AI 增强细节',
+            ),
+            FeatureCheckItem(
+              name: '视频超分与硬件加速编码',
+              statusText: !ffmpeg.available
+                  ? '不可用'
+                  : (ffmpeg.hardwareEncoders.isNotEmpty ? '硬编就绪' : '软编可用'),
+              severity: !ffmpeg.available
+                  ? CheckSeverity.missing
+                  : (ffmpeg.hardwareEncoders.isNotEmpty
+                      ? CheckSeverity.ready
+                      : CheckSeverity.warning),
+              detail: ffmpeg.hardwareEncoders.isNotEmpty
+                  ? 'MediaCodec 硬编就绪: ${ffmpeg.hardwareEncoders.take(3).join(' / ')}'
+                  : '当前环境无硬编器（模拟器正常现象），已走 Android Codec2 软编；真机自动启用硬件编码',
+            ),
+            FeatureCheckItem(
+              name: '视频 AI 光流补帧 (RIFE)',
+              statusText: hasRife ? '可用' : '待补充模型',
+              severity: hasRife ? CheckSeverity.ready : CheckSeverity.missing,
+              detail: hasRife
+                  ? 'RIFE ncnn Vulkan 2×/3×/4× 光流补帧 + 2D 转场保护已就绪'
+                  : '请在「模型工坊」一键下载 RIFE 补帧权重',
+            ),
+            FeatureCheckItem(
+              name: '批量队列与原生媒体探测',
+              statusText: '可用',
+              severity: CheckSeverity.ready,
+              detail: 'MediaExtractor + ExifInterface + StatFs 全格式零 FFmpeg 探测',
+            ),
+            FeatureCheckItem(
+              name: '多格式无损输出与扩展导入',
+              statusText: '可用',
+              severity: CheckSeverity.ready,
+              detail: '支持 PNG / JPG / WebP / BMP / TIFF 与 MP4 / WebM / 3GP（H.264 / H.265 / AV1）',
+            ),
+            FeatureCheckItem(
+              name: '离线内置模型与后台保活',
+              statusText: installedModelCount >= 5 ? '可用' : '部分就绪',
+              severity: installedModelCount >= 5
+                  ? CheckSeverity.ready
+                  : CheckSeverity.warning,
+              detail: '内置 5 组离线权重开箱即用 · 支持 MediaProcessing 前台服务保活',
+            ),
+          ]
+        : <FeatureCheckItem>[
+            FeatureCheckItem(
+              name: '图片超分（实拍 / 通用）',
+              statusText: (primaryGpu.nativeLibraryLoaded && hasPhotoSr && ffmpeg.available)
+                  ? '可用'
+                  : '不可用',
+              severity: (primaryGpu.nativeLibraryLoaded && hasPhotoSr && ffmpeg.available)
+                  ? CheckSeverity.ready
+                  : CheckSeverity.missing,
+              detail: hasPhotoSr
+                  ? 'Real-ESRGAN x4+ / AnimeVideo v3 (${vulkanReady ? 'Vulkan GPU' : 'CPU'})'
+                  : '缺少超分模型权重',
+            ),
+            FeatureCheckItem(
+              name: '动漫超分（x2 / x3 / x4 原生）',
+              statusText: (primaryGpu.nativeLibraryLoaded && hasAnimeSr && ffmpeg.available)
+                  ? '可用'
+                  : '不可用',
+              severity: (primaryGpu.nativeLibraryLoaded && hasAnimeSr && ffmpeg.available)
+                  ? CheckSeverity.ready
+                  : CheckSeverity.missing,
+              detail: hasAnimeSr
+                  ? 'AnimeVideo v3 原生三档 + Real-ESRGAN Anime'
+                  : '缺少动漫模型权重',
+            ),
+            FeatureCheckItem(
+              name: '实时 AI 分屏对比',
+              statusText: (vulkanReady && (hasPhotoSr || hasAnimeSr) && ffmpeg.available)
+                  ? '可用'
+                  : (ffmpeg.available ? '降级可用' : '不可用'),
+              severity: (vulkanReady && (hasPhotoSr || hasAnimeSr) && ffmpeg.available)
+                  ? CheckSeverity.ready
+                  : (ffmpeg.available ? CheckSeverity.warning : CheckSeverity.missing),
+              detail: vulkanReady
+                  ? '960px 智能视口采样 · 1~2s 出图'
+                  : '无 Vulkan GPU，回退 CPU 预览',
+            ),
+            FeatureCheckItem(
+              name: '视频超分与硬件加速编码',
+              statusText: !ffmpeg.available
+                  ? '不可用'
+                  : (ffmpeg.hardwareEncoders.isNotEmpty ? '可用' : '软编可用'),
+              severity: !ffmpeg.available
+                  ? CheckSeverity.missing
+                  : (ffmpeg.hardwareEncoders.isNotEmpty
+                      ? CheckSeverity.ready
+                      : CheckSeverity.warning),
+              detail: ffmpeg.hardwareEncoders.isNotEmpty
+                  ? '硬编就绪: ${ffmpeg.hardwareEncoders.take(3).join(' / ')}'
+                  : '使用 libx265 / libx264 软编',
+            ),
+            FeatureCheckItem(
+              name: '视频 AI 光流补帧 (RIFE)',
+              statusText: hasRife ? '可用' : '待下载权重',
+              severity: hasRife ? CheckSeverity.ready : CheckSeverity.missing,
+              detail: hasRife
+                  ? 'RIFE ncnn Vulkan 任意倍率光流补帧已就绪'
+                  : 'models_cache 缺少 RIFE 权重（可一键补充）',
+            ),
+            FeatureCheckItem(
+              name: '批量队列与精确规格探测',
+              statusText: ffmpeg.ffprobeAvailable ? '可用' : '受限',
+              severity: ffmpeg.ffprobeAvailable
+                  ? CheckSeverity.ready
+                  : CheckSeverity.warning,
+              detail: ffmpeg.ffprobeAvailable
+                  ? 'ffprobe 全格式精确探测 + 实时空间水位估算'
+                  : '缺少 ffprobe，仅可基础探测',
+            ),
+            FeatureCheckItem(
+              name: 'Anime4K v4 极速着色器 (336KB)',
+              statusText: ffmpeg.libplaceboAvailable ? '可用' : '需 libplacebo',
+              severity: ffmpeg.libplaceboAvailable
+                  ? CheckSeverity.ready
+                  : CheckSeverity.warning,
+              detail: ffmpeg.libplaceboAvailable
+                  ? '内置 MIT GLSL 着色器 + Vulkan libplacebo 实时就绪'
+                  : '当前 FFmpeg 未编译 libplacebo 滤镜，自动回退 Lanczos',
+            ),
+            const FeatureCheckItem(
+              name: '异空间流式管线与原生拖放',
+              statusText: '可用',
+              severity: CheckSeverity.ready,
+              detail: '≤2 分钟零临时帧直通 + Win32 OLE 拖放文件夹',
+            ),
+          ];
 
     return DeviceDiagnosticsReport(
       checkedAt: DateTime.now(),
@@ -593,12 +683,22 @@ class DeviceDiagnosticsService {
     required List<String> detectedGpuNames,
   }) async {
     if (Platform.isAndroid) {
-      return const _FfmpegCapabilities(
-        available: true,
+      final caps = await AndroidMediaBridge.queryCodecCapabilities();
+      final encoders = (caps?['hardwareEncoders'] as List?)
+              ?.map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const <String>[];
+      final avail = caps?['available'] == true;
+      final sdkInt = (caps?['sdkInt'] as num?)?.toInt();
+      return _FfmpegCapabilities(
+        available: avail,
         ffprobeAvailable: true,
         libplaceboAvailable: false,
-        versionLabel: 'Android MediaCodec 原生硬件管线',
-        hardwareEncoders: ['MediaCodec H.265/HEVC', 'MediaCodec H.264/AVC'],
+        versionLabel: sdkInt != null
+            ? 'Android MediaCodec API $sdkInt'
+            : 'Android MediaCodec',
+        hardwareEncoders: encoders,
       );
     }
 

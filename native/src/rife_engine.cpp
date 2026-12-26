@@ -756,12 +756,41 @@ public:
 #endif
 
     // 24-core OpenMP CPU fallback (flattened channels*height loop so RGB uses all CPU cores!).
+    // Safely converts ARM64 CPU FP16 / packed blobs to FP32 pack1 before scalar sampling.
     int forward(const std::vector<ncnn::Mat>& bottom_blobs,
                 std::vector<ncnn::Mat>& top_blobs,
                 const ncnn::Option& opt) const override {
         if (bottom_blobs.size() < 2) return -100;
-        const ncnn::Mat& image = bottom_blobs[0];
-        const ncnn::Mat& flow = bottom_blobs[1];
+        ncnn::Mat image = bottom_blobs[0];
+        ncnn::Mat flow = bottom_blobs[1];
+
+        if (image.elempack != 1) {
+            ncnn::Mat unpacked;
+            ncnn::convert_packing(image, unpacked, 1, opt);
+            if (unpacked.empty()) return -100;
+            image = unpacked;
+        }
+        if (flow.elempack != 1) {
+            ncnn::Mat unpacked;
+            ncnn::convert_packing(flow, unpacked, 1, opt);
+            if (unpacked.empty()) return -100;
+            flow = unpacked;
+        }
+        if (image.elembits() == 16) {
+            ncnn::Mat fp32;
+            ncnn::cast_float16_to_float32(image, fp32, opt);
+            if (fp32.empty()) return -100;
+            image = fp32;
+        }
+        if (flow.elembits() == 16) {
+            ncnn::Mat fp32;
+            ncnn::cast_float16_to_float32(flow, fp32, opt);
+            if (fp32.empty()) return -100;
+            flow = fp32;
+        }
+        if (image.elembits() != 32 || flow.elembits() != 32) {
+            return -101;
+        }
 
         const int w = image.w;
         const int h = image.h;

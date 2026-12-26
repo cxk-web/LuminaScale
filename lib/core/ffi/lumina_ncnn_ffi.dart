@@ -1,3 +1,4 @@
+import '../services/android_media_bridge.dart';
 import '../services/installed_runtime.dart';
 import 'dart:async';
 import 'dart:collection';
@@ -65,8 +66,21 @@ final class MediaOutputStage {
       final link = libc.lookupFunction<
           ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>),
           int Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>)>('link');
-      return link(file.path.toNativeUtf8(allocator: arena),
-              _target.path.toNativeUtf8(allocator: arena)) == 0;
+      if (link(file.path.toNativeUtf8(allocator: arena),
+              _target.path.toNativeUtf8(allocator: arena)) == 0) {
+        return true;
+      }
+      // Android FUSE / sdcardfs disallows POSIX hardlinks; fall back to rename if target absent.
+      if (Platform.isAndroid && !_target.existsSync()) {
+        try {
+          file.renameSync(_target.path);
+          return true;
+        } on FileSystemException {
+          file.copySync(_target.path);
+          return _target.existsSync() && _target.lengthSync() > 0;
+        }
+      }
+      return false;
     });
     if (!ok) {
       throw FileSystemException('无法安全提交成品，请检查目标冲突或文件系统权限', _target.path);
@@ -1111,6 +1125,9 @@ class LuminaNcnnFfi {
   }
 
   static String resolveModelsCacheDir() {
+    if (Platform.isAndroid) {
+      return AndroidMediaBridge.resolveAndroidModelsCacheDirSync();
+    }
     final installed = InstalledRuntime.cache;
     if (installed != null) return installed.path;
     final exeDir = File(Platform.resolvedExecutable).parent.path;
@@ -1909,6 +1926,19 @@ class LuminaNcnnFfi {
     bool Function()? isCancelled,
   }) async {
     final outFile = stage.file;
+    if (Platform.isAndroid) {
+      await AndroidMediaBridge.encodeRgbaToFile(
+        rawRgba: rawRgba,
+        width: width,
+        height: height,
+        outPath: outFile.path,
+        formatExt: imageFormatExt,
+        quality: imageQuality,
+        isCancelled: isCancelled,
+      );
+      stage.commit(isCancelled: isCancelled);
+      return;
+    }
     final encArgs = <String>[
       '-n',
       '-v', 'error',
@@ -2069,12 +2099,25 @@ class LuminaNcnnFfi {
     bool isVideoFrame = false,
     bool Function()? isCancelled,
   }) async {
-    const maxBytes = 512 * 1024 * 1024;
+    final maxBytes = Platform.isAndroid ? 192 * 1024 * 1024 : 512 * 1024 * 1024;
     final expected = width * height * 4;
     if (expected <= 0 || expected > maxBytes) {
-      throw ArgumentError('单帧 RGBA 解码超过 512 MiB 安全上限');
+      throw ArgumentError(
+        Platform.isAndroid
+            ? '单帧 RGBA 解码超过移动端 192 MiB 内存安全上限'
+            : '单帧 RGBA 解码超过 512 MiB 安全上限',
+      );
     }
     if (isCancelled?.call() == true) throw StateError('任务已取消');
+    if (Platform.isAndroid) {
+      return AndroidMediaBridge.decodeToRgba(
+        srcPath: srcPath,
+        width: width,
+        height: height,
+        isVideoFrame: isVideoFrame,
+        isCancelled: isCancelled,
+      );
+    }
     final frame = Uint8List(expected);
     final proc = await Process.start(InstalledRuntime.ffmpeg, [
       '-nostdin', '-v', 'error',
@@ -2223,6 +2266,36 @@ class LuminaNcnnFfi {
     final dstH = srcHeight * targetScale;
     if (dstW > 32768 || dstH > 32768) {
       throw ArgumentError('目标超分分辨率超出 32K 安全上限 (${dstW}x$dstH)');
+    }
+    final maxDstRgbaBytes =
+        Platform.isAndroid ? 256 * 1024 * 1024 : 1024 * 1024 * 1024;
+    if (dstW * dstH * 4 > maxDstRgbaBytes) {
+      throw ArgumentError(
+        Platform.isAndroid
+            ? '目标超分输出 (${dstW}x$dstH) 超过移动端 256 MiB 内存安全上限，请降低倍率'
+            : '目标超分输出 (${dstW}x$dstH) 超过 1 GiB 内存安全上限',
+      );
+    }
+    if (Platform.isAndroid && targetScale > 1) {
+      final is32Bit = ffi.sizeOf<ffi.IntPtr>() <= 4;
+      final srcRgba = srcWidth * srcHeight * 4;
+      final usesTileDownscale =
+          targetScale < nativeModelScale &&
+          ttaMode <= 1 &&
+          (blendParamPath == null || blendParamPath.isEmpty);
+      final effW = usesTileDownscale ? dstW : srcWidth * nativeModelScale;
+      final effH = usesTileDownscale ? dstH : srcHeight * nativeModelScale;
+      final nativeRgb = effW * effH * 3;
+      final dstRgba = dstW * dstH * 4;
+      final estPeakBytes = srcRgba + nativeRgb + dstRgba * 2;
+      final peakLimit = is32Bit ? 200 * 1024 * 1024 : 440 * 1024 * 1024;
+      if (estPeakBytes > peakLimit) {
+        final peakMb = (estPeakBytes / (1024 * 1024)).round();
+        final limitMb = (peakLimit / (1024 * 1024)).round();
+        throw ArgumentError(
+          '当前模型原生 $nativeModelScale× 推理预计峰值内存约 ${peakMb}MB，超过移动端安全上限 (${limitMb}MB)。请改用 2× 原生模型（如 AnimeVideo v3 / Real-CUGAN）或降低倍率。',
+        );
+      }
     }
 
     final sw = Stopwatch()..start();
@@ -6107,7 +6180,8 @@ Future<void> _warmImageGpuWorkerEntry(Map<String, dynamic> initCfg) async {
         }
         final dstW = srcW * targetScale;
         final dstH = srcH * targetScale;
-        const maxDstRgbaBytes = 1024 * 1024 * 1024; // 1 GiB output RGBA cap
+        final maxDstRgbaBytes =
+            Platform.isAndroid ? 256 * 1024 * 1024 : 1024 * 1024 * 1024;
         if (dstW > 32768 || dstH > 32768 || dstW * dstH * 4 > maxDstRgbaBytes) {
           throw ArgumentError('目标超分分辨率或内存预算超出安全上限 (${dstW}x$dstH)');
         }

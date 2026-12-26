@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'core/services/android_media_bridge.dart';
 import 'core/services/installed_runtime.dart';
 import 'core/services/app_preferences_service.dart';
 import 'core/widgets/hud_language.dart';
@@ -7,17 +8,28 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/theme/lumina_theme.dart';
 import 'core/widgets/theme_reveal_overlay.dart';
+import 'features/mobile/mobile_app_shell.dart';
 import 'features/workbench/workbench_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AndroidMediaBridge.initialize();
+  if (Platform.isAndroid) {
+    await AndroidMediaBridge.seedStarterModels();
+  }
   try {
     await InstalledRuntime.prepare();
   } on FileSystemException catch (error) {
     debugPrint('Starter models unavailable: $error');
   }
   final prefs = await AppPreferencesService().load();
-  runApp(LuminaScaleApp(english: prefs.english, initialDarkMode: prefs.isDarkMode));
+  runApp(
+    LuminaScaleApp(
+      english: prefs.english,
+      initialDarkMode: prefs.isDarkMode,
+      initialPrefs: prefs,
+    ),
+  );
 }
 
 class LuminaScaleApp extends StatefulWidget {
@@ -25,9 +37,11 @@ class LuminaScaleApp extends StatefulWidget {
     super.key,
     this.english = false,
     this.initialDarkMode = true,
+    this.initialPrefs = const AppPreferences(),
   });
   final bool english;
   final bool initialDarkMode;
+  final AppPreferences initialPrefs;
 
   @override
   State<LuminaScaleApp> createState() => _LuminaScaleAppState();
@@ -38,6 +52,18 @@ class _LuminaScaleAppState extends State<LuminaScaleApp> {
   late bool _english = widget.english;
   late bool _isDarkMode = widget.initialDarkMode;
   late bool _targetDarkMode = widget.initialDarkMode;
+  late String _mobileThemeMode = widget.initialPrefs.mobileThemeMode;
+
+  ThemeMode get _effectiveThemeMode {
+    if (Platform.isAndroid) {
+      return switch (_mobileThemeMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+    }
+    return _isDarkMode ? ThemeMode.dark : ThemeMode.light;
+  }
 
   void _handleToggleTheme(Offset? origin) {
     final nextDark = !_targetDarkMode;
@@ -67,7 +93,7 @@ class _LuminaScaleAppState extends State<LuminaScaleApp> {
           : 'LuminaScale — AI 超分插帧工坊',
       debugShowCheckedModeBanner: false,
       themeAnimationDuration: Duration.zero,
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: _effectiveThemeMode,
       darkTheme: LuminaTheme.dark(),
       theme: LuminaTheme.light(),
       builder: (context, child) => HudLanguage(
@@ -77,16 +103,23 @@ class _LuminaScaleAppState extends State<LuminaScaleApp> {
           child: child ?? const SizedBox.shrink(),
         ),
       ),
-      home: WorkbenchPage(
-        initialEnglish: _english,
-        onLanguageChanged: (en) {
-          if (en != _english) setState(() => _english = en);
-        },
-        isDarkMode: _isDarkMode,
-        onToggleTheme: () => _handleToggleTheme(null),
-        onToggleThemeAt: _handleToggleTheme,
-        autoFirstRunSelfCheck: true,
-      ),
+      home: Platform.isAndroid
+          ? MobileAppShell(
+              initialPrefs: widget.initialPrefs,
+              onThemeModeChanged: (mode) {
+                if (mounted) setState(() => _mobileThemeMode = mode);
+              },
+            )
+          : WorkbenchPage(
+              initialEnglish: _english,
+              onLanguageChanged: (en) {
+                if (en != _english) setState(() => _english = en);
+              },
+              isDarkMode: _isDarkMode,
+              onToggleTheme: () => _handleToggleTheme(null),
+              onToggleThemeAt: _handleToggleTheme,
+              autoFirstRunSelfCheck: true,
+            ),
     );
   }
 }

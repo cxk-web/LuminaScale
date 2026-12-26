@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/ffi/lumina_ncnn_ffi.dart';
 import '../../core/models/media_models.dart';
+import '../../core/services/android_media_bridge.dart';
 import '../../core/services/history_service.dart';
 import '../../core/services/live_telemetry_service.dart';
 import '../../core/services/lumina_service.dart';
@@ -171,7 +172,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           _smartRecsByTask.clear();
         });
         _analyzeSelected();
-      }),
+      }).catchError((_) {}),
     );
     _refreshDiskSpace();
     if (_tasks.isNotEmpty) {
@@ -527,6 +528,18 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       _availableDiskBytes = widget.availableDiskBytes;
       return;
     }
+    if (Platform.isAndroid) {
+      final targetDir = AndroidMediaBridge.resolveWritableOutputDir(_settings.outputDir);
+      unawaited(
+        AndroidMediaBridge.getDiskFreeBytes(targetDir).then((free) {
+          if (!mounted || free == null) return;
+          if (_availableDiskBytes != free) {
+            setState(() => _availableDiskBytes = free);
+          }
+        }),
+      );
+      return;
+    }
     final dirs = _settings.outputDir.isNotEmpty
         ? {_settings.outputDir}
         : {
@@ -733,6 +746,19 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       final dirPath = uri.scheme == 'file'
           ? uri.toFilePath(windows: Platform.isWindows)
           : uri.toString();
+      if (Platform.isAndroid && dirPath.startsWith('content://')) {
+        if (mounted) {
+          LuminaToast.show(
+            context,
+            _tr(
+              'Android 成品将自动写入应用目录并同步保存至系统相册（Pictures/Movies/LuminaScale）',
+              'On Android, outputs save to app storage and publish to Gallery automatically',
+            ),
+            tone: LuminaToastTone.info,
+          );
+        }
+        return;
+      }
       if (dirPath.isNotEmpty) {
         _setOutputDirectory(dirPath);
       }
@@ -934,7 +960,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     try {
       final baseDir = Platform.isWindows
           ? (Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path)
-          : Directory.systemTemp.path;
+          : Platform.isAndroid
+              ? (AndroidMediaBridge.filesDir ?? Directory.systemTemp.path)
+              : Directory.systemTemp.path;
       final marker = File(
         '$baseDir${Platform.pathSeparator}LuminaScale${Platform.pathSeparator}first_run_selfcheck.v1',
       );
@@ -1158,12 +1186,26 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _initRuntime() async {
-    final results = await Future.wait([
-      _service.loadModelManifest(),
-      LuminaNcnnFfi.probeGpu(),
-      HistoryService.loadHistory(),
-    ]);
-    await _preferencesReady;
+    final modelsFuture = _service.loadModelManifest().catchError(
+      (_) => const <ModelEntryView>[],
+    );
+    final gpuFuture = LuminaNcnnFfi.probeGpu().catchError(
+      (_) => const NativeGpuInfo(
+        gpuIndex: -1,
+        gpuName: 'CPU Fallback',
+        vramBytes: 0,
+        vulkanAvailable: false,
+        recommendedTileSize: 128,
+        nativeLibraryLoaded: false,
+      ),
+    );
+    final historyFuture = HistoryService.loadHistory().catchError(
+      (_) => const <HistoryRecord>[],
+    );
+    final results = await Future.wait([modelsFuture, gpuFuture, historyFuture]);
+    try {
+      await _preferencesReady;
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _models = results[0] as List<ModelEntryView>;
@@ -1246,6 +1288,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   void _openVideoExternal(String path) {
     if (!File(path).existsSync()) return;
+    if (Platform.isAndroid) {
+      unawaited(AndroidMediaBridge.openOrShareFile(path));
+      return;
+    }
     if (Platform.isWindows) {
       unawaited(
         Process.start(
@@ -2530,6 +2576,12 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   imageQuality: capturedSettings.imageQuality,
                   isCancelled: () => !mounted || myRunToken != _activeRunToken,
                 );
+                if (Platform.isAndroid) {
+                  await AndroidMediaBridge.saveToGallery(
+                    outPath,
+                    isVideo: false,
+                  );
+                }
                 capturedSw.stop();
                 await recordTaskCompleted(
                   taskId: taskId,
@@ -2808,6 +2860,14 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     final suffix = (upPart.isEmpty && interpPart.isEmpty)
         ? '_enhanced'
         : '$upPart$interpPart';
+    if (Platform.isAndroid) {
+      final name = base.split(sep).last;
+      final outDir = AndroidMediaBridge.resolveWritableOutputDir(s.outputDir);
+      final cleanDir = outDir.endsWith(sep)
+          ? outDir.substring(0, outDir.length - 1)
+          : outDir;
+      return '$cleanDir$sep$name$suffix.$ext';
+    }
     if (s.outputDir.isNotEmpty) {
       final name = base.split(sep).last;
       final cleanDir = s.outputDir.endsWith(sep)

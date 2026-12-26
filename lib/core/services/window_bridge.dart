@@ -2,6 +2,7 @@ import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
+import 'android_media_bridge.dart';
 
 /// Native Windows Runner bridge (`com.luminascale/window`) providing:
 /// - Borderless Win11 caption drag, minimize, maximize/restore, close, DWM dark sync
@@ -182,8 +183,13 @@ class WindowsWindowBridge {
 
   /// Opens Windows Explorer and highlights the exact file (handles spaces, `@`, `()`,
   /// commas, and Unicode paths reliably via native Win32 `SHOpenFolderAndSelectItems`).
+  /// On Android, invokes native system share / open sheet via `FileProvider`.
   static Future<bool> revealInExplorer(String path) async {
-    if (!Platform.isWindows || path.isEmpty) return false;
+    if (path.isEmpty) return false;
+    if (Platform.isAndroid) {
+      return AndroidMediaBridge.openOrShareFile(path);
+    }
+    if (!Platform.isWindows) return false;
     final normalized = File(path).absolute.path.replaceAll('/', '\\');
     try {
       final ok = await _channel.invokeMethod<bool>('revealInExplorer', normalized);
@@ -308,6 +314,9 @@ class WindowsWindowBridge {
       } catch (_) {
         return false;
       }
+    }
+    if (Platform.isAndroid) {
+      return AndroidMediaBridge.openExternalUrl(trimmed);
     }
     return false;
   }

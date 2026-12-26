@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../ffi/lumina_ncnn_ffi.dart';
+import 'android_media_bridge.dart';
 
 class SavedStudioPreset {
   const SavedStudioPreset({
@@ -56,6 +57,12 @@ class AppPreferences {
     this.english = false,
     this.adaptiveEngine = true,
     this.isDarkMode = true,
+    this.mobileThemeMode = 'system',
+    this.disclaimerAccepted = false,
+    this.performanceMode = 'balanced',
+    this.inferenceDevice = 'auto',
+    this.keepScreenOn = true,
+    this.tileSizeOverride = 0,
     this.upscalerDefaults,
     this.audioDefaults,
     this.customPresets = const <SavedStudioPreset>[],
@@ -68,10 +75,52 @@ class AppPreferences {
   final bool english;
   final bool adaptiveEngine;
   final bool isDarkMode;
+  final String mobileThemeMode; // 'system' | 'light' | 'dark'
+  final bool disclaimerAccepted;
+  final String performanceMode; // 'conservative' | 'balanced' | 'full'
+  final String inferenceDevice; // 'auto' | 'gpu' | 'cpu'
+  final bool keepScreenOn;
+  final int tileSizeOverride; // 0 = auto
   final Map<String, dynamic>? upscalerDefaults;
   final Map<String, dynamic>? audioDefaults;
   final List<SavedStudioPreset> customPresets;
   final Map<String, dynamic>? windowBounds;
+
+  AppPreferences copyWith({
+    String? outputDir,
+    bool? compatibilityMode,
+    String? lastBrowserDir,
+    bool? compactHud,
+    bool? english,
+    bool? adaptiveEngine,
+    bool? isDarkMode,
+    String? mobileThemeMode,
+    bool? disclaimerAccepted,
+    String? performanceMode,
+    String? inferenceDevice,
+    bool? keepScreenOn,
+    int? tileSizeOverride,
+  }) {
+    return AppPreferences(
+      outputDir: outputDir ?? this.outputDir,
+      compatibilityMode: compatibilityMode ?? this.compatibilityMode,
+      lastBrowserDir: lastBrowserDir ?? this.lastBrowserDir,
+      compactHud: compactHud ?? this.compactHud,
+      english: english ?? this.english,
+      adaptiveEngine: adaptiveEngine ?? this.adaptiveEngine,
+      isDarkMode: isDarkMode ?? this.isDarkMode,
+      mobileThemeMode: mobileThemeMode ?? this.mobileThemeMode,
+      disclaimerAccepted: disclaimerAccepted ?? this.disclaimerAccepted,
+      performanceMode: performanceMode ?? this.performanceMode,
+      inferenceDevice: inferenceDevice ?? this.inferenceDevice,
+      keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+      tileSizeOverride: tileSizeOverride ?? this.tileSizeOverride,
+      upscalerDefaults: upscalerDefaults,
+      audioDefaults: audioDefaults,
+      customPresets: customPresets,
+      windowBounds: windowBounds,
+    );
+  }
 }
 
 class AppPreferencesService {
@@ -84,7 +133,7 @@ class AppPreferencesService {
     final root =
         cacheDir ??
         (Platform.isAndroid
-            ? '${Directory.systemTemp.parent.path}/files/models_cache'
+            ? AndroidMediaBridge.resolveAndroidModelsCacheDirSync()
             : LuminaNcnnFfi.resolveModelsCacheDir());
     return File('$root${sep}user_preferences.json');
   }
@@ -120,6 +169,23 @@ class AppPreferencesService {
           adaptiveEngine: data['adaptiveEngine'] != false,
           english: data['language'] == 'en',
           isDarkMode: data['theme'] != 'light',
+          mobileThemeMode:
+              const {'system', 'light', 'dark'}.contains(data['mobileThemeMode'])
+                  ? data['mobileThemeMode'] as String
+                  : 'system',
+          disclaimerAccepted: data['disclaimerAccepted'] == true,
+          performanceMode: const {'conservative', 'balanced', 'full'}
+                  .contains(data['performanceMode'])
+              ? data['performanceMode'] as String
+              : 'balanced',
+          inferenceDevice:
+              const {'auto', 'gpu', 'cpu'}.contains(data['inferenceDevice'])
+                  ? data['inferenceDevice'] as String
+                  : 'auto',
+          keepScreenOn: data['keepScreenOn'] != false,
+          tileSizeOverride: data['tileSizeOverride'] is num
+              ? (data['tileSizeOverride'] as num).toInt().clamp(0, 256)
+              : 0,
           upscalerDefaults: rawUp is Map ? Map<String, dynamic>.from(rawUp) : null,
           audioDefaults: rawAud is Map ? Map<String, dynamic>.from(rawAud) : null,
           customPresets: presets,
@@ -150,6 +216,12 @@ class AppPreferencesService {
           'adaptiveEngine': value.adaptiveEngine,
           'language': value.english ? 'en' : 'zh',
           'theme': value.isDarkMode ? 'dark' : 'light',
+          'mobileThemeMode': value.mobileThemeMode,
+          'disclaimerAccepted': value.disclaimerAccepted,
+          'performanceMode': value.performanceMode,
+          'inferenceDevice': value.inferenceDevice,
+          'keepScreenOn': value.keepScreenOn,
+          'tileSizeOverride': value.tileSizeOverride,
           if (value.upscalerDefaults != null)
             'upscalerDefaults': value.upscalerDefaults,
           if (value.audioDefaults != null) 'audioDefaults': value.audioDefaults,

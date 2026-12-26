@@ -231,8 +231,12 @@ class _DeviceSelfCheckDialogState extends State<DeviceSelfCheckDialog> {
 
               const SizedBox(height: 14),
 
-              // Footer actions
-              Row(
+              // Footer actions (responsive Wrap so narrow mobile screens never clip buttons)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   OutlinedButton.icon(
                     onPressed: _loading ? null : _runCheck,
@@ -245,7 +249,6 @@ class _DeviceSelfCheckDialogState extends State<DeviceSelfCheckDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     onPressed: _report == null ? null : _copyFullReport,
                     icon: Icon(
@@ -264,8 +267,7 @@ class _DeviceSelfCheckDialogState extends State<DeviceSelfCheckDialog> {
                   ),
                   if (_report != null &&
                       _report!.hasMissingItems &&
-                      widget.onOpenModelHub != null) ...[
-                    const SizedBox(width: 8),
+                      widget.onOpenModelHub != null)
                     TextButton.icon(
                       onPressed: () {
                         Navigator.of(context).pop();
@@ -274,15 +276,13 @@ class _DeviceSelfCheckDialogState extends State<DeviceSelfCheckDialog> {
                       icon: const Icon(Icons.hub_rounded, size: 15),
                       label: const UiText('补充模型'),
                     ),
-                  ],
-                  const Spacer(),
                   FilledButton(
                     onPressed: () => Navigator.of(context).pop(),
                     style: FilledButton.styleFrom(
                       backgroundColor: LuminaColors.accentCyan,
                       foregroundColor: const Color(0xFF04101A),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 26,
+                        horizontal: 24,
                         vertical: 11,
                       ),
                       shape: RoundedRectangleBorder(

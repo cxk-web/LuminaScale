@@ -1,3 +1,4 @@
+import 'android_media_bridge.dart';
 import 'installed_runtime.dart';
 import 'dart:async';
 import 'dart:ui' show Offset;
@@ -164,6 +165,20 @@ class LuminaEngineService {
       return outPath;
     }
 
+    if (Platform.isAndroid) {
+      final ok = await AndroidMediaBridge.extractPreviewFrame(
+        srcPath: src.absolute.path,
+        outPath: outPath,
+        isVideo: !still,
+        positionSecs: sec,
+        maxWidth: thumbnailWidth ?? (still ? 2048 : 960),
+      );
+      if (ok && await outFile.exists() && await outFile.length() > 0) {
+        return outPath;
+      }
+      return null;
+    }
+
     Future<bool> runExtract(bool withSeek) async {
       final res = await Process.run(InstalledRuntime.ffmpeg, [
         '-y',
@@ -306,7 +321,7 @@ class LuminaEngineService {
   }
 
   bool _checkModelInstalled(String cacheDir, String modelId) {
-    if (modelId == 'anime4k-v4') return true;
+    if (modelId == 'anime4k-v4') return !Platform.isAndroid;
     if (modelId == 'face-codeformer') {
       return resolveFaceRestoreWeights() != null;
     }
@@ -919,7 +934,14 @@ class LuminaEngineService {
   ) {
     final baseTile = gpuInfo.recommendedTileSize > 0
         ? gpuInfo.recommendedTileSize
-        : 256;
+        : (Platform.isAndroid ? 128 : 256);
+    if (Platform.isAndroid) {
+      return switch (settings.performancePriority) {
+        PerformancePriority.quality => math.min(math.max(baseTile, 160), 256),
+        PerformancePriority.balanced => math.min(math.max(baseTile, 128), 192),
+        PerformancePriority.speed => math.min(baseTile, 128),
+      };
+    }
     final vramGb = gpuInfo.vramBytes / (1024 * 1024 * 1024);
     if (settings.performancePriority == PerformancePriority.quality) {
       if (vramGb >= 10.0) return math.min(math.max(baseTile, 320), 384);
@@ -1069,31 +1091,60 @@ class LuminaEngineService {
     if (task.media.kind == MediaKind.video || needDownscalePreview || crop != null) {
       beforePath = '${tempDir.path}${sep}before_$stamp.png';
       _ownedPreviewPaths.add(beforePath);
-      final extArgs = <String>[
-        '-n',
-        '-v', 'error',
-        if (task.media.kind == MediaKind.video) ...['-ss', seconds.toStringAsFixed(4)],
-        '-i', task.media.path,
-        '-frames:v', '1',
-        if (crop != null) ...['-vf', crop],
-        if (needDownscalePreview) ...['-vf', 'scale=$srcW:$srcH:flags=lanczos'],
-        beforePath,
-      ];
-      final extProc = await _encodePreview(extArgs);
-      if (extProc.exitCode != 0 || !File(beforePath).existsSync() || File(beforePath).lengthSync() == 0) {
-        if (File(beforePath).existsSync()) await File(beforePath).delete();
-        seekPreview = false;
-        final retry = await _encodePreview([
+      if (Platform.isAndroid) {
+        int? cropX, cropY, cropW, cropH;
+        if (region != null) {
+          cropW = srcW;
+          cropH = srcH;
+          cropX = (region.dx * task.media.width - srcW / 2)
+              .round()
+              .clamp(0, math.max(0, task.media.width - srcW));
+          cropY = (region.dy * task.media.height - srcH / 2)
+              .round()
+              .clamp(0, math.max(0, task.media.height - srcH));
+        }
+        final ok = await AndroidMediaBridge.extractPreviewFrame(
+          srcPath: task.media.path,
+          outPath: beforePath,
+          isVideo: task.media.kind == MediaKind.video,
+          positionSecs: seconds,
+          cropX: cropX,
+          cropY: cropY,
+          cropW: cropW,
+          cropH: cropH,
+          targetWidth: needDownscalePreview ? srcW : null,
+          targetHeight: needDownscalePreview ? srcH : null,
+        );
+        if (!ok || !File(beforePath).existsSync() || File(beforePath).lengthSync() == 0) {
+          throw StateError('无法通过 Android 原生解码器抽取预览源帧');
+        }
+      } else {
+        final extArgs = <String>[
           '-n',
           '-v', 'error',
+          if (task.media.kind == MediaKind.video) ...['-ss', seconds.toStringAsFixed(4)],
           '-i', task.media.path,
           '-frames:v', '1',
           if (crop != null) ...['-vf', crop],
           if (needDownscalePreview) ...['-vf', 'scale=$srcW:$srcH:flags=lanczos'],
           beforePath,
-        ]);
-        if (retry.exitCode != 0 || !File(beforePath).existsSync()) {
-          throw StateError('无法抽取预览源帧: ${retry.stderr}');
+        ];
+        final extProc = await _encodePreview(extArgs);
+        if (extProc.exitCode != 0 || !File(beforePath).existsSync() || File(beforePath).lengthSync() == 0) {
+          if (File(beforePath).existsSync()) await File(beforePath).delete();
+          seekPreview = false;
+          final retry = await _encodePreview([
+            '-n',
+            '-v', 'error',
+            '-i', task.media.path,
+            '-frames:v', '1',
+            if (crop != null) ...['-vf', crop],
+            if (needDownscalePreview) ...['-vf', 'scale=$srcW:$srcH:flags=lanczos'],
+            beforePath,
+          ]);
+          if (retry.exitCode != 0 || !File(beforePath).existsSync()) {
+            throw StateError('无法抽取预览源帧: ${retry.stderr}');
+          }
         }
       }
     }
@@ -1227,8 +1278,8 @@ class LuminaEngineService {
       );
     }
 
-    // Ultra-fast 336KB zero-weight Anime4K v4 GLSL shader path via Vulkan libplacebo
-    if (settings.upscaleModelId == 'anime4k-v4') {
+    // Ultra-fast 336KB zero-weight Anime4K v4 GLSL shader path via Vulkan libplacebo (desktop FFmpeg only)
+    if (!Platform.isAndroid && settings.upscaleModelId == 'anime4k-v4') {
       final shaderPath = await resolveAnime4kShaderPath();
       final targetW = srcW * settings.upscaleFactor.value;
       final targetH = srcH * settings.upscaleFactor.value;
@@ -1646,6 +1697,50 @@ class LuminaEngineService {
     if (!isVideo && const {'png', 'jpg', 'jpeg', 'webp', 'bmp'}.contains(ext)) {
       final fast = await _fastSniffStaticImage(file, stat.size, name, ext);
       if (fast != null) return fast;
+    }
+
+    if (Platform.isAndroid) {
+      final aProbe = await AndroidMediaBridge.probeMedia(file.absolute.path);
+      if (aProbe != null) {
+        final mp = (aProbe.width * aProbe.height) / 1e6;
+        if (!aProbe.isVideo) {
+          return MediaSpec(
+            path: path,
+            fileName: name,
+            kind: MediaKind.image,
+            fileSizeBytes: aProbe.fileSizeBytes > 0 ? aProbe.fileSizeBytes : stat.size,
+            containerFormat: ext.isEmpty ? 'png' : ext,
+            width: aProbe.width,
+            height: aProbe.height,
+            megapixels: mp,
+            hasAlpha: aProbe.hasAlpha,
+          );
+        }
+        final dur = (aProbe.durationSecs != null && aProbe.durationSecs! > 0)
+            ? aProbe.durationSecs!
+            : 0.0;
+        final fps = (aProbe.fps != null && aProbe.fps! > 0.5) ? aProbe.fps! : 30.0;
+        return MediaSpec(
+          path: path,
+          fileName: name,
+          kind: MediaKind.video,
+          fileSizeBytes: aProbe.fileSizeBytes > 0 ? aProbe.fileSizeBytes : stat.size,
+          containerFormat: ext.isEmpty ? 'mp4' : ext,
+          width: aProbe.width,
+          height: aProbe.height,
+          megapixels: mp,
+          durationSecs: dur > 0 ? dur : null,
+          fps: fps,
+          frameCount: dur > 0 ? (dur * fps).round() : null,
+          totalBitrateBps: aProbe.bitrateBps,
+          videoBitrateBps: aProbe.bitrateBps,
+          videoCodec: aProbe.codec,
+          audioCodec: aProbe.hasAudio ? 'aac' : null,
+        );
+      }
+      if (isVideo) {
+        throw const FormatException('Android MediaExtractor 无法读取此视频流');
+      }
     }
 
     // Use ffprobe for videos, animated GIF/APNG/WebP, TIFF/AVIF/HEIC, or header fallback.
@@ -2260,6 +2355,12 @@ class LuminaEngineService {
     void Function(TaskTelemetry telemetry)? onTelemetry,
     required bool Function() isCancelled,
     double? chunkThresholdSecsOverride,
+    int? gpuIndexOverride,
+    int? tileSizeOverride,
+    String performanceMode = 'balanced',
+    int rifeUhdMode = -1,
+    bool manageForegroundService = true,
+    void Function(bool savedToGallery)? onGallerySaved,
   }) async {
     if (task.media.kind == MediaKind.image && settings.compatibilityMode &&
         const {'webp','bmp','tiff'}.contains(outputPath.split('.').last.toLowerCase())) {
@@ -2292,7 +2393,8 @@ class LuminaEngineService {
     final demoireWeights = resolveDemoireWeights(settings.aiDemoireModelId);
 
     // Real Vulkan GPU AI image super-resolution / 1x neural demoiré / native zero-weight demoiré path
-    final animeImage = settings.upscaleFactor.value > 1 &&
+    final animeImage = !Platform.isAndroid &&
+        settings.upscaleFactor.value > 1 &&
         settings.upscaleModelId == 'anime4k-v4';
     if (task.media.kind == MediaKind.image &&
         gpuInfo.nativeLibraryLoaded && !animeImage) {
@@ -2315,7 +2417,7 @@ class LuminaEngineService {
           faceWeights != null ||
           hasOldPhoto ||
           (settings.upscaleFactor == ScaleFactor.x1 &&
-              settings.demoireStrength > 0.005)) {
+              (settings.demoireStrength > 0.005 || Platform.isAndroid))) {
         if (isCancelled()) throw StateError('任务已取消');
         if (weights == null &&
             demoireWeights == null &&
@@ -2323,12 +2425,14 @@ class LuminaEngineService {
             !hasOldPhoto) {
           // Pure 1x native zero-weight demoiré + postprocess on CPU OpenMP
           reportTelemetry(
-            const TaskTelemetry(
+            TaskTelemetry(
               progress: 0.25,
               instantFps: 0.0,
-              stage: '24 核 OpenMP 频域去摩尔纹与画质后处理…',
+              stage: Platform.isAndroid
+                  ? '原生多核 OpenMP 去摩尔纹与画质后处理…'
+                  : '24 核 OpenMP 频域去摩尔纹与画质后处理…',
               totalFrames: 1,
-              engineTag: 'CPU AVX2 OpenMP',
+              engineTag: Platform.isAndroid ? 'ARM64 OpenMP' : 'CPU AVX2 OpenMP',
             ),
           );
           await LuminaNcnnFfi.postprocessImageFile(
@@ -2345,6 +2449,10 @@ class LuminaEngineService {
             demoireStrength: settings.demoireStrength,
           );
           if (isCancelled()) throw StateError('任务已取消');
+          if (Platform.isAndroid) {
+            final uri = await AndroidMediaBridge.saveToGallery(outputPath, isVideo: false);
+            onGallerySaved?.call(uri != null && uri.isNotEmpty);
+          }
           onProgress(1.0, 0.0);
           return outputPath;
         }
@@ -2395,6 +2503,68 @@ class LuminaEngineService {
             engineTag: imgTags.join(' · '),
           ),
         );
+        final effectiveImgGpu = (gpuIndexOverride != null ||
+                (tileSizeOverride != null && tileSizeOverride > 0))
+            ? NativeGpuInfo(
+                gpuIndex: gpuIndexOverride ?? gpuInfo.gpuIndex,
+                gpuName: (gpuIndexOverride != null && gpuIndexOverride < 0)
+                    ? 'CPU NEON'
+                    : gpuInfo.gpuName,
+                vramBytes: gpuInfo.vramBytes,
+                vulkanAvailable: (gpuIndexOverride != null && gpuIndexOverride < 0)
+                    ? false
+                    : gpuInfo.vulkanAvailable,
+                recommendedTileSize: (tileSizeOverride != null && tileSizeOverride > 0)
+                    ? tileSizeOverride.clamp(64, 256)
+                    : gpuInfo.recommendedTileSize,
+                nativeLibraryLoaded: gpuInfo.nativeLibraryLoaded,
+              )
+            : gpuInfo;
+        final effectiveImgSettings = (tileSizeOverride != null && tileSizeOverride > 0)
+            ? settings.copyWith(performancePriority: PerformancePriority.quality)
+            : settings;
+        // Fast zero-temp-file JNI direct image pipeline on Android (skips 2x disk RGBA & Dart copies)
+        final canUseAndroidDirect = Platform.isAndroid &&
+            !isOnnxSr &&
+            blendWeights == null &&
+            faceWeights == null &&
+            !hasOldPhoto &&
+            settings.imageTtaMode <= 1;
+        if (canUseAndroidDirect) {
+          final tile = (tileSizeOverride != null && tileSizeOverride > 0)
+              ? tileSizeOverride.clamp(64, 256)
+              : resolveEffectiveTileSize(effectiveImgSettings, effectiveImgGpu);
+          final outFile = await AndroidMediaBridge.processImageDirect(
+            srcPath: task.media.path,
+            outputPath: outputPath,
+            targetScale: settings.upscaleFactor.value,
+            formatExt: settings.effectiveImageFormat.name,
+            quality: settings.imageQuality,
+            upscaleParamPath: weights?.paramPath,
+            upscaleBinPath: weights?.binPath,
+            upscaleNativeScale: weights?.nativeScale ?? 4,
+            demoireParamPath: demoireWeights?.paramPath,
+            demoireBinPath: demoireWeights?.binPath,
+            gpuIndex: gpuIndexOverride ?? effectiveImgGpu.gpuIndex,
+            tileSize: tile,
+            denoiseStrength: settings.denoiseStrength,
+            sharpenStrength: settings.sharpenStrength,
+            demoireStrength: settings.demoireStrength,
+            deblockEnabled: settings.deblockEnabled,
+            antiAliasEnabled: settings.antiAliasEnabled,
+            isCancelled: isCancelled,
+          );
+          if (demoireWeights != null) {
+            unawaited(ModelStatsService.recordUsage(demoireWeights.modelId));
+          }
+          if (weights != null) {
+            unawaited(ModelStatsService.recordUsage(weights.modelId));
+          }
+          final uri = await AndroidMediaBridge.saveToGallery(outFile, isVideo: false);
+          onGallerySaved?.call(uri != null && uri.isNotEmpty);
+          onProgress(1.0, 0.0);
+          return outFile;
+        }
         final res = await _upscaleWithTileBackoff(
           applyPost: true,
           enableTta: true,
@@ -2405,8 +2575,8 @@ class LuminaEngineService {
           srcHeight: task.media.height,
           targetScale: settings.upscaleFactor.value,
           weights: weights,
-          gpuInfo: gpuInfo,
-          settings: settings,
+          gpuInfo: effectiveImgGpu,
+          settings: effectiveImgSettings,
           denoiseStrength: settings.denoiseStrength,
           sharpenStrength: settings.sharpenStrength,
           deblockEnabled: settings.deblockEnabled,
@@ -2423,8 +2593,132 @@ class LuminaEngineService {
         if (weights != null) {
           unawaited(ModelStatsService.recordUsage(weights.modelId));
         }
+        if (Platform.isAndroid) {
+          final uri = await AndroidMediaBridge.saveToGallery(res.outputPath, isVideo: false);
+          onGallerySaved?.call(uri != null && uri.isNotEmpty);
+        }
         onProgress(1.0, 0.0);
         return res.outputPath;
+      }
+      if (Platform.isAndroid) {
+        throw StateError('请先在模型中心下载至少一个超分模型权重（推荐 Upscayl Lite 或 AnimeVideo v3）');
+      }
+    }
+
+    // Android zero-FFmpeg Hardware MediaCodec + JNI liblumina_ncnn.so Vulkan video pipeline
+    if (Platform.isAndroid && task.media.kind == MediaKind.video) {
+      if (!gpuInfo.nativeLibraryLoaded) {
+        throw StateError('未加载 Android 原生推理引擎 liblumina_ncnn.so');
+      }
+      final upscaleEnabled = settings.upscaleFactor.value > 1;
+      final videoUpWeights = upscaleEnabled
+          ? resolveUpscalerWeights(
+              settings.upscaleModelId,
+              settings.upscaleFactor.value,
+            )
+          : null;
+      final needsRife = settings.needsRife(sourceRate);
+      final cacheDir = LuminaNcnnFfi.resolveModelsCacheDir();
+      final preferredRifeId = _checkModelInstalled(cacheDir, settings.interpModelId)
+          ? settings.interpModelId
+          : (_checkModelInstalled(cacheDir, 'rife-v4.25-lite')
+              ? 'rife-v4.25-lite'
+              : settings.interpModelId);
+      final rifeWeights = needsRife ? resolveRifeWeights(preferredRifeId) : null;
+      if (upscaleEnabled && videoUpWeights == null) {
+        throw StateError('请先在模型中心下载至少一个超分模型权重（推荐 Upscayl Lite 或 AnimeVideo v3）');
+      }
+      if (needsRife && rifeWeights == null) {
+        throw StateError('请先在模型中心下载 RIFE 插帧模型权重（推荐 RIFE v4.25 Lite）');
+      }
+      final outW = ((task.media.width * settings.upscaleFactor.value) ~/ 2) * 2;
+      final outH = ((task.media.height * settings.upscaleFactor.value) ~/ 2) * 2;
+      final tile = (tileSizeOverride != null && tileSizeOverride > 0)
+          ? tileSizeOverride.clamp(64, 256)
+          : resolveEffectiveTileSize(settings, gpuInfo);
+      final bitrateBps = settings.videoKbps > 0 ? settings.videoKbps * 1000 : 0;
+      if (manageForegroundService) {
+        await AndroidMediaBridge.startForegroundTask(
+          title: 'LuminaScale 处理中',
+          detail: task.media.fileName,
+          progress: 2,
+        );
+      }
+      try {
+        final aRes = await AndroidMediaBridge.processVideoHardware(
+          srcPath: task.media.path,
+          outputPath: outputPath,
+          targetScale: settings.upscaleFactor.value,
+          outWidth: outW,
+          outHeight: outH,
+          srcFps: sourceRate,
+          outFps: outputRate,
+          codecName: switch (settings.effectiveVideoCodec) {
+            VideoCodec.av1 => 'av1',
+            VideoCodec.h265 => 'h265',
+            VideoCodec.h264 => 'h264',
+          },
+          bitrateBps: bitrateBps,
+          keepAudio: settings.keepAudio,
+          upscaleParamPath: videoUpWeights?.paramPath,
+          upscaleBinPath: videoUpWeights?.binPath,
+          upscaleNativeScale: videoUpWeights?.nativeScale ?? 4,
+          rifeParamPath: rifeWeights?.paramPath,
+          rifeBinPath: rifeWeights?.binPath,
+          demoireParamPath: demoireWeights?.paramPath,
+          demoireBinPath: demoireWeights?.binPath,
+          tileSize: tile,
+          denoiseStrength: settings.denoiseStrength,
+          sharpenStrength: settings.sharpenStrength,
+          demoireStrength: settings.demoireStrength,
+          deblockEnabled: settings.deblockEnabled,
+          antiAliasEnabled: settings.antiAliasEnabled,
+          trimStartSecs: settings.trimStartSec,
+          trimEndSecs: settings.trimEndSec,
+          gpuIndex: gpuIndexOverride ?? 0,
+          performanceMode: performanceMode,
+          rifeUhdMode: rifeUhdMode,
+          sceneChangeThreshold: settings.sceneChangeThreshold,
+          isCancelled: isCancelled,
+          onProgress: (ev) {
+            onProgress(ev.progress, ev.fps);
+            reportTelemetry(
+              TaskTelemetry(
+                progress: ev.progress,
+                instantFps: ev.fps,
+                stage: ev.stage,
+                processedFrames: ev.frameIndex,
+                outputFrames: ev.frameIndex,
+                totalFrames: ev.totalFrames,
+                engineTag: 'Android Vulkan + MediaCodec',
+              ),
+            );
+            unawaited(
+              AndroidMediaBridge.updateForegroundTask(
+                title: 'LuminaScale · ${(ev.progress * 100).round()}%',
+                detail: '${task.media.fileName} · ${ev.fps.toStringAsFixed(1)} fps',
+                progress: (ev.progress * 100).round(),
+              ),
+            );
+          },
+        );
+        if (videoUpWeights != null) {
+          unawaited(ModelStatsService.recordUsage(videoUpWeights.modelId));
+        }
+        if (rifeWeights != null) {
+          unawaited(ModelStatsService.recordUsage(rifeWeights.modelId));
+        }
+        if (demoireWeights != null) {
+          unawaited(ModelStatsService.recordUsage(demoireWeights.modelId));
+        }
+        final uri = await AndroidMediaBridge.saveToGallery(aRes.outputPath, isVideo: true);
+        onGallerySaved?.call(uri != null && uri.isNotEmpty);
+        onProgress(1.0, aRes.framesOut / math.max(0.05, aRes.elapsedMs / 1000.0));
+        return aRes.outputPath;
+      } finally {
+        if (manageForegroundService) {
+          await AndroidMediaBridge.stopForegroundTask();
+        }
       }
     }
 
