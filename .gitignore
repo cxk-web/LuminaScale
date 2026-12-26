@@ -1,0 +1,44 @@
+# Build & IDE artifacts
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+.idea/
+.vscode/
+*.iml
+
+# Rust
+rust/target/
+rust/Cargo.lock.bak
+
+# Native C++ & downloaded prebuilt third-party binaries
+native/build/
+native/build-*/
+native/third_party/
+scripts/__pycache__/
+windows/ffmpeg_lite/
+windows/flutter/ephemeral/
+*.dll
+*.lib
+*.exp
+*.pdb
+*.so
+*.zip
+
+# Downloaded AI models & runtime caches
+models_cache/
+*.bin
+*.param
+!assets/models_manifest.json
+
+# Release packages & temp test media
+dist/
+tmp/
+COLLAB_LOG.md
+*.apk
+*.aab
+*.msix
+*.exe
+!scripts/*.exe

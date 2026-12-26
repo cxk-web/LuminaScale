@@ -1,0 +1,2 @@
+-keep class com.luminascale.lumina_scale.** { *; }
+-dontwarn com.luminascale.**

@@ -1,0 +1,700 @@
+{
+  "manifest_version": 3,
+  "mirrors": [
+    "https://gh-proxy.com/",
+    "https://ghfast.top/",
+    ""
+  ],
+  "models": [
+    {
+      "id": "anime4k-v4",
+      "name": "Anime4K v4 极速着色器 (336KB 零权重)",
+      "category": "shader",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 336741,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 5,
+      "description": "MIT 开源实时 GLSL 动漫 CNN 着色器，内置仅 336KB 零权重开箱即用，通过 Vulkan libplacebo 实现实时级动漫线条重建与视频极速超分。",
+      "files": []
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "name": "Real-ESRGAN x4+ (经典实拍旗舰)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540549,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "经典实拍照片与自然场景高质感超分模型，x2/x3 自动 x4 推理 + Lanczos3 精确下采样。",
+      "files": [
+        {
+          "name": "realesrgan-x4plus.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/upscayl-standard-4x.param"
+        },
+        {
+          "name": "realesrgan-x4plus.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/upscayl-standard-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "ultrasharp-4x",
+      "name": "4x-UltraSharp (锐度细节王者)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "社区口碑第一的锐度与纹理重建旗舰，老照片、壁纸、建筑与产品图细节极其锐利。",
+      "files": [
+        {
+          "name": "ultrasharp-4x.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultrasharp-4x.param"
+        },
+        {
+          "name": "ultrasharp-4x.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultrasharp-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "remacri-4x",
+      "name": "Remacri 4x (自然纹理人像旗舰)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "以自然真实纹理著称，人像肤质、毛发与自然风景柔和克制，不发塑料感也不过度锐化。",
+      "files": [
+        {
+          "name": "remacri-4x.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/remacri-4x.param"
+        },
+        {
+          "name": "remacri-4x.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/remacri-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "high-fidelity-4x",
+      "name": "High-Fidelity 4x (高保真细节还原)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "强调原图忠实度，极少产生 AI 脑补失真，适合人像摄影、文字截图与精细建筑。",
+      "files": [
+        {
+          "name": "high-fidelity-4x.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/high-fidelity-4x.param"
+        },
+        {
+          "name": "high-fidelity-4x.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/high-fidelity-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "realplksr-4x",
+      "name": "RealPLKSR 4x (新一代大核高速旗舰)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 14837528,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "新一代 17×17 大核 PLKSR 写实超分架构，FP16 仅 14.1MB，速度比传统 RRDBNet 快 2~3 倍，细节通透自然无塑料锐化。",
+      "files": []
+    },
+    {
+      "id": "ultramix-balanced-4x",
+      "name": "UltraMix Balanced 4x (全能均衡)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "融合多款顶级权重的均衡版，写实照片、游戏截图与混合图文场景通吃。",
+      "files": [
+        {
+          "name": "ultramix-balanced-4x.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultramix-balanced-4x.param"
+        },
+        {
+          "name": "ultramix-balanced-4x.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultramix-balanced-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "upscayl-lite-4x",
+      "name": "Upscayl Lite SPAN (轻量极速实拍)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 2440000,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 5,
+      "description": "SPAN 轻量化高效架构，仅 2.3MB，安卓手机与 PC 高分辨率大图批量处理极快。",
+      "files": [
+        {
+          "name": "upscayl-lite-4x.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/upscayl-lite-4x.param"
+        },
+        {
+          "name": "upscayl-lite-4x.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/upscayl-lite-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "realesr-general-wdn-v3",
+      "name": "Real-ESRGAN General WDN v3 (轻量去噪修复)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 2440000,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 5,
+      "description": "官方 v3 轻量通用去噪架构（仅 2.3MB），对微信转发图、低码率压缩老图修复又快又稳。",
+      "files": [
+        {
+          "name": "RealESRGAN_General_WDN_x4_v3.param",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/RealESRGAN_General_WDN_x4_v3.param"
+        },
+        {
+          "name": "RealESRGAN_General_WDN_x4_v3.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/RealESRGAN_General_WDN_x4_v3.bin"
+        }
+      ]
+    },
+    {
+      "id": "4x-nmkd-siax",
+      "name": "4x NMKD-Siax 200k (老照片/轻压缩修复)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 66850000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 2,
+      "description": "基于 CX-Loss + PatchGAN 的高阶写实修复模型，对轻度 JPEG 压缩老照片与胶片质感极佳。",
+      "files": [
+        {
+          "name": "4x_NMKD-Siax_200k.param",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4x_NMKD-Siax_200k.param"
+        },
+        {
+          "name": "4x_NMKD-Siax_200k.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4x_NMKD-Siax_200k.bin"
+        }
+      ]
+    },
+    {
+      "id": "4x-nomos8k-sc",
+      "name": "4x Nomos8kSC (8K 写实细节重建)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "Phhofm 社区 8K 训练集写实模型，适合高质量风景、静物与电影剧照放大。",
+      "files": [
+        {
+          "name": "4xNomos8kSC.param",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4xNomos8kSC.param"
+        },
+        {
+          "name": "4xNomos8kSC.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4xNomos8kSC.bin"
+        }
+      ]
+    },
+    {
+      "id": "4x-lsdir",
+      "name": "4x LSDIR (高阶自然细节)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 33540000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "基于大型 LSDIR 图像复原数据集训练，擅长细腻织物、枝叶与复杂自然纹理还原。",
+      "files": [
+        {
+          "name": "4xLSDIR.param",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4xLSDIR.param"
+        },
+        {
+          "name": "4xLSDIR.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4xLSDIR.bin"
+        }
+      ]
+    },
+    {
+      "id": "realesr-animevideov3",
+      "name": "Real-ESRGAN AnimeVideo v3 (全档位极速)",
+      "category": "anime_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 3751527,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 5,
+      "description": "原生支持 x2/x3/x4 三档，单档仅 1.2MB，移动端与 PC 动漫图/视频实时对比首选。",
+      "files": [
+        {
+          "name": "realesr-animevideov3-x2.param",
+          "url": "https://raw.githubusercontent.com/nihui/realesrgan-ncnn-vulkan/master/models/realesr-animevideov3-x2.param",
+          "fallback_url": "https://huggingface.co/edgetools/realesrgan/resolve/main/realesr-animevideov3-x2.param"
+        },
+        {
+          "name": "realesr-animevideov3-x2.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realesrgan-ncnn-vulkan/master/models/realesr-animevideov3-x2.bin",
+          "fallback_url": "https://huggingface.co/edgetools/realesrgan/resolve/main/realesr-animevideov3-x2.bin"
+        },
+        {
+          "name": "realesr-animevideov3-x3.param",
+          "url": "https://raw.githubusercontent.com/nihui/realesrgan-ncnn-vulkan/master/models/realesr-animevideov3-x3.param",
+          "fallback_url": "https://huggingface.co/edgetools/realesrgan/resolve/main/realesr-animevideov3-x3.param"
+        },
+        {
+          "name": "realesr-animevideov3-x3.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realesrgan-ncnn-vulkan/master/models/realesr-animevideov3-x3.bin",
+          "fallback_url": "https://huggingface.co/edgetools/realesrgan/resolve/main/realesr-animevideov3-x3.bin"
+        },
+        {
+          "name": "realesr-animevideov3-x4.param",
+          "url": "https://raw.githubusercontent.com/nihui/realesrgan-ncnn-vulkan/master/models/realesr-animevideov3-x4.param",
+          "fallback_url": "https://huggingface.co/edgetools/realesrgan/resolve/main/realesr-animevideov3-x4.param"
+        },
+        {
+          "name": "realesr-animevideov3-x4.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realesrgan-ncnn-vulkan/master/models/realesr-animevideov3-x4.bin",
+          "fallback_url": "https://huggingface.co/edgetools/realesrgan/resolve/main/realesr-animevideov3-x4.bin"
+        }
+      ]
+    },
+    {
+      "id": "realesrgan-x4plus-anime",
+      "name": "Real-ESRGAN Anime 6B (二次元精细旗舰)",
+      "category": "anime_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 8973790,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "面向二次元插画与高清动画的 6B 精细网络，线条锐利且无伪影。",
+      "files": [
+        {
+          "name": "realesrgan-x4plus-anime.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/digital-art-4x.param"
+        },
+        {
+          "name": "realesrgan-x4plus-anime.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/digital-art-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "digital-art-4x",
+      "name": "Digital Art 4x (厚涂 CG / 游戏立绘)",
+      "category": "anime_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 8973790,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "专攻厚涂原画、游戏立绘、CG 壁纸与矢量海报，笔触和渐变过渡干净饱满。",
+      "files": [
+        {
+          "name": "digital-art-4x.param",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/digital-art-4x.param"
+        },
+        {
+          "name": "digital-art-4x.bin",
+          "url": "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/digital-art-4x.bin"
+        }
+      ]
+    },
+    {
+      "id": "realcugan-se",
+      "name": "Real-CUGAN SE (B站动漫三档)",
+      "category": "anime_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 7985000,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "B 站开源专业动漫超分引擎，原生支持 x2/x3/x4，线条纯净无振铃。",
+      "files": [
+        {
+          "name": "up2x-conservative.param",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up2x-conservative.param"
+        },
+        {
+          "name": "up2x-conservative.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up2x-conservative.bin"
+        },
+        {
+          "name": "up3x-conservative.param",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up3x-conservative.param"
+        },
+        {
+          "name": "up3x-conservative.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up3x-conservative.bin"
+        },
+        {
+          "name": "up4x-conservative.param",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up4x-conservative.param"
+        },
+        {
+          "name": "up4x-conservative.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up4x-conservative.bin"
+        }
+      ]
+    },
+    {
+      "id": "realcugan-pro",
+      "name": "Real-CUGAN Pro (B站原画高精档)",
+      "category": "anime_sr",
+      "supported_scales": [2, 3],
+      "native_x3": true,
+      "size_bytes": 5160000,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "B 站 Real-CUGAN Pro 升级权重，保真度更高、极少涂抹，原生 x2/x3 番剧原画修复首选。",
+      "files": [
+        {
+          "name": "up2x-conservative.param",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-pro/up2x-conservative.param"
+        },
+        {
+          "name": "up2x-conservative.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-pro/up2x-conservative.bin"
+        },
+        {
+          "name": "up3x-conservative.param",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-pro/up3x-conservative.param"
+        },
+        {
+          "name": "up3x-conservative.bin",
+          "url": "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-pro/up3x-conservative.bin"
+        }
+      ]
+    },
+    {
+      "id": "waifu2x-cunet",
+      "name": "Waifu2x CUNet (漫画/老番去网点)",
+      "category": "anime_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 2782000,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 4,
+      "description": "经典 Waifu2x CUNet 模型（仅 2.65MB），极擅长黑白漫画、线稿与老番扫图去噪点。",
+      "files": [
+        {
+          "name": "scale2.0x_model.param",
+          "url": "https://raw.githubusercontent.com/nihui/waifu2x-ncnn-vulkan/master/models/models-cunet/scale2.0x_model.param"
+        },
+        {
+          "name": "scale2.0x_model.bin",
+          "url": "https://raw.githubusercontent.com/nihui/waifu2x-ncnn-vulkan/master/models/models-cunet/scale2.0x_model.bin"
+        }
+      ]
+    },
+    {
+      "id": "rife-v4.26",
+      "name": "RIFE v4.26 (新一代旗舰光流补帧)",
+      "category": "rife_interp",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 11428569,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "新一代 5 级金字塔 RIFE v4.26 光流网络，大位移运动、遮挡边缘与动漫线条防果冻伪影大幅优于 v4.6，支持 UHD 与 Ensemble 双向融合。",
+      "files": [
+        {
+          "name": "flownet.param",
+          "url": "https://raw.githubusercontent.com/k4yt3x/video2x/master/models/rife/rife-v4.26/flownet.param"
+        },
+        {
+          "name": "flownet.bin",
+          "url": "https://raw.githubusercontent.com/k4yt3x/video2x/master/models/rife/rife-v4.26/flownet.bin"
+        }
+      ]
+    },
+    {
+      "id": "rife-v4.25",
+      "name": "RIFE v4.25 (新一代均衡主力光流)",
+      "category": "rife_interp",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 11391973,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "RIFE v4.25 升级版 5 级光流架构，对实拍高速运动与复杂场景过渡更稳，全面兼容任意目标帧率与双向 Ensemble。",
+      "files": [
+        {
+          "name": "flownet.param",
+          "url": "https://raw.githubusercontent.com/k4yt3x/video2x/master/models/rife/rife-v4.25/flownet.param"
+        },
+        {
+          "name": "flownet.bin",
+          "url": "https://raw.githubusercontent.com/k4yt3x/video2x/master/models/rife/rife-v4.25/flownet.bin"
+        }
+      ]
+    },
+    {
+      "id": "rife-v4.25-lite",
+      "name": "RIFE v4.25 Lite (新一代极速补帧)",
+      "category": "rife_interp",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 11307541,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 5,
+      "description": "RIFE v4.25 轻量化高速变体，兼顾新一代大位移光流精度与高速吞吐，适合 4K 长视频和移动端补帧。",
+      "files": [
+        {
+          "name": "flownet.param",
+          "url": "https://raw.githubusercontent.com/k4yt3x/video2x/master/models/rife/rife-v4.25-lite/flownet.param"
+        },
+        {
+          "name": "flownet.bin",
+          "url": "https://raw.githubusercontent.com/k4yt3x/video2x/master/models/rife/rife-v4.25-lite/flownet.bin"
+        }
+      ]
+    },
+    {
+      "id": "rife-v4.6",
+      "name": "RIFE v4.6 (旗舰任意倍率光流补帧)",
+      "category": "rife_interp",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 10631069,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "官方 RIFE v4.6 光流网络，支持任意浮点 timestep 一次直出 x2/x3/x4 丝滑帧率。",
+      "files": [
+        {
+          "name": "flownet.param",
+          "url": "https://raw.githubusercontent.com/nihui/rife-ncnn-vulkan/master/models/rife-v4.6/flownet.param"
+        },
+        {
+          "name": "flownet.bin",
+          "url": "https://raw.githubusercontent.com/nihui/rife-ncnn-vulkan/master/models/rife-v4.6/flownet.bin"
+        }
+      ]
+    },
+    {
+      "id": "rife-v4",
+      "name": "RIFE v4.0 Lite (轻量化通用补帧)",
+      "category": "rife_interp",
+      "supported_scales": [2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 10356000,
+      "recommended_pc": true,
+      "recommended_android": true,
+      "quality_stars": 4,
+      "speed_stars": 5,
+      "description": "经典轻量化 RIFE v4.0 光流权重，兼容性高、低显存与移动端运行更省电。",
+      "files": [
+        {
+          "name": "flownet.param",
+          "url": "https://raw.githubusercontent.com/nihui/rife-ncnn-vulkan/master/models/rife-v4/flownet.param"
+        },
+        {
+          "name": "flownet.bin",
+          "url": "https://raw.githubusercontent.com/nihui/rife-ncnn-vulkan/master/models/rife-v4/flownet.bin"
+        }
+      ]
+    },
+    {
+      "id": "1x-fatality-restore",
+      "name": "1x Fatality 织物/网纹预清理 (1× 神经网络)",
+      "category": "demoire",
+      "supported_scales": [1],
+      "native_x3": false,
+      "size_bytes": 33300000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "原生 1× ncnn 预处理去伪影网络，作为超分前第一阶段可清除高密丝袜/织物彩纹与高频网点噪波，再配合 Remacri 4x 输出通透质感。",
+      "files": [
+        {
+          "name": "x1.param",
+          "url": "https://huggingface.co/tumuyan2/realsr-models/resolve/main/models-ESRGAN-1x_Fatality_NoiseToner-sharpen_denoise/x1.param"
+        },
+        {
+          "name": "x1.bin",
+          "url": "https://huggingface.co/tumuyan2/realsr-models/resolve/main/models-ESRGAN-1x_Fatality_NoiseToner-sharpen_denoise/x1.bin"
+        }
+      ]
+    },
+    {
+      "id": "esdnet-uhdm-demoire",
+      "name": "ESDNet-UHDM 专用去摩尔纹 (1× 神经网络)",
+      "category": "demoire",
+      "supported_scales": [1],
+      "native_x3": false,
+      "size_bytes": 21332885,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "ECCV 2022 CVMI-Lab/UHDM ESDNet-L 多尺度频域去摩尔纹网络（FP16 ncnn Vulkan 加速），专攻曲面丝袜网格、织物与屏幕彩纹清除，支持作为超分前第一阶段预处理。",
+      "files": []
+    },
+    {
+      "id": "face-codeformer",
+      "name": "CodeFormer + SCRFD 人像专项修复 (512×512 局部精修)",
+      "category": "face_restore",
+      "supported_scales": [1, 2, 3, 4],
+      "native_x3": true,
+      "size_bytes": 190448000,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "内置 InsightFace SCRFD 2.5G 5点人脸定位 + CodeFormer VQGAN Transformer 人脸精修与椭圆软羽化贴回，专治模糊老照片、低像素五官崩坏与多人像清晰度重建。",
+      "files": [
+        {
+          "name": "scrfd_2.5g_kps-opt2.param",
+          "url": "https://raw.githubusercontent.com/nihui/ncnn-android-scrfd/master/app/src/main/assets/scrfd_2.5g_kps-opt2.param"
+        },
+        {
+          "name": "scrfd_2.5g_kps-opt2.bin",
+          "url": "https://raw.githubusercontent.com/nihui/ncnn-android-scrfd/master/app/src/main/assets/scrfd_2.5g_kps-opt2.bin"
+        },
+        {
+          "name": "encoder.param",
+          "url": "https://raw.githubusercontent.com/FeiGeChuanShu/CodeFormer-ncnn/main/models/encoder.param"
+        },
+        {
+          "name": "encoder.bin",
+          "url": "https://raw.githubusercontent.com/FeiGeChuanShu/CodeFormer-ncnn/main/models/encoder.bin"
+        },
+        {
+          "name": "generator.param",
+          "url": "https://raw.githubusercontent.com/FeiGeChuanShu/CodeFormer-ncnn/main/models/generator.param"
+        },
+        {
+          "name": "generator.bin",
+          "url": "https://raw.githubusercontent.com/FeiGeChuanShu/CodeFormer-ncnn/main/models/generator.bin"
+        }
+      ]
+    },
+    {
+      "id": "swinir-m-4x-onnx",
+      "name": "SwinIR-M 4x GAN (Transformer · ONNX GPU)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 61316800,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 3,
+      "description": "经典 Swin Transformer 实拍复原旗舰（ONNX Runtime DirectML / CUDA 第二算力后端），擅长复杂建筑纹理、老照片降噪与大范围全局结构重建。",
+      "files": [
+        {
+          "name": "003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x4_GAN.onnx",
+          "url": "https://huggingface.co/rocca/swin-ir-onnx/resolve/main/003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x4_GAN.onnx"
+        }
+      ]
+    },
+    {
+      "id": "rgt-4x-onnx",
+      "name": "RGT Transformer 4x (递归泛化 · ONNX GPU)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 127063998,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 2,
+      "description": "新一代 Recursive Generalization Transformer 4× 超分旗舰（ONNX Runtime DirectML / CUDA），具备全局自注意力与超高频纹理保真能力。",
+      "files": [
+        {
+          "name": "RGT_x4.onnx",
+          "url": "https://huggingface.co/deepghs/rgt_upscaler_onnx/resolve/main/RGT_x4.onnx"
+        }
+      ]
+    },
+    {
+      "id": "ultrasharp-v2-4x-onnx",
+      "name": "4x-UltraSharp v2 (ONNX GPU 旗舰)",
+      "category": "photo_sr",
+      "supported_scales": [2, 3, 4],
+      "native_x3": false,
+      "size_bytes": 51800517,
+      "recommended_pc": true,
+      "recommended_android": false,
+      "quality_stars": 5,
+      "speed_stars": 4,
+      "description": "UltraSharp 第二代写实细节重建模型（ONNX Runtime DirectML / CUDA），相比初代更少伪影且纹理通透自然。",
+      "files": [
+        {
+          "name": "4x-UltraSharpV2.onnx",
+          "url": "https://huggingface.co/yuvraj108c/ComfyUI-Upscaler-Onnx/resolve/main/4x-UltraSharpV2.onnx"
+        }
+      ]
+    }
+  ]
+}

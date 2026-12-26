@@ -1,0 +1,74 @@
+# LuminaScale — Windows 本地 AI 图像/视频超分、补帧与离线音频工坊
+
+> **当前版本：`v1.0.0`（Windows x64 PC 版）**
+> 仓库地址：[https://github.com/cxk-web/LuminaScale](https://github.com/cxk-web/LuminaScale)
+> 说明：目前仅正式构建并验证 **Windows x64 PC 版**，Android 端代码已预留但尚未完成真机验证。
+
+LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ Rust** 打造的离线桌面 AI 影音增强工作站，集 **AI 画质超分、RIFE 视频补帧、离线 AI 音频工坊** 于一体，主打低显存占用、120Hz 暗房交互体验与零云端隐私泄漏。
+
+---
+
+## 发行版本说明（Windows x64）
+
+前往 [GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest) 按需下载以下 **3 个官方 PC 版本**（三者程序功能 100% 一致，内置 FFmpeg/FFprobe 与 VC++ 运行库，开箱即用）：
+
+| 版本 | 文件名 | 形态 | 内置模型内容 | 适用人群 |
+| :--- | :--- | :---: | :--- | :--- |
+| **全量完整安装版 (Full)** | `LuminaScale-1.0.0-x64-Full-Setup.msi` | 安装版 | 全量模型库（25 组 ncnn 超分/补帧/去摩尔纹/老照片 + CodeFormer 人脸修复 + MobileCLIP2 智能识别引擎 + UVR GPU 人声分离 + RNNoise + RGT/SwinIR/UltraSharpV2 ONNX 模型与 DirectML 运行时） | 追求彻底离线一步到位、免去后续拉取模型的用户 |
+| **基础安装版 (Base)** | `LuminaScale-1.0.0-x64-Base-Setup.msi` | 安装版 | 精选 10 组基础超分/插帧模型 + **MobileCLIP2 智能识别引擎** + **RNNoise 人声降噪**（不含其余需额外拉取的重型大模型，可在软件「模型中心」按需下载） | 体积与开箱体验最均衡，推荐绝大多数用户 |
+| **便携免安装版 (Portable)** | `LuminaScale-1.0.0-windows-x64-portable.zip` | 绿色便携 | 不内置大模型（已内置 FFmpeg/FFprobe + VC143 运行库），解压即运行，模型在「模型中心」按需下载至同级 `models_cache/` | 习惯绿色免安装、U 盘随身携带或复用已有模型目录的用户 |
+
+---
+
+## 核心功能一览
+
+### 1. AI 画质超分与视频补帧（Upscaler）
+- **双脑智能识别 + 8D 智能纹理匹配 + 本地强化学习（RL v4）**：内置 MobileCLIP2-S0 语义视觉 + 底层特征双脑引擎，精准区分动漫、实拍、人像、动物、文字/UI、老照片、摩尔纹等 11 类场景；8 维纹理后处理（AI 重建强度、原始纹理保留、无重影清晰度、钝化蒙版、保留细节、边缘增强、Lab-L 亮度域防光晕锐化、轻度降噪）按场景自动适配，并从用户习惯本地持续学习。
+- **全能超分与专项修复**：Vulkan FP16 / ONNX DirectML GPU 加速 + CPU/GPU 异构并行，支持 `1×/2×/3×/4×` 超分、静态图 TTA 自集成（2×/4×/8×）、双模型权重混合、1× 织物去摩尔纹、CodeFormer 人像修复、老照片去划痕/褪色还原、Anime4K GLSL 极速动漫模式。
+- **RIFE 视频补帧与长视频断点续传**：支持任意目标帧率、双向光流 Ensemble、时域防闪烁、转场防鬼影与动漫去重帧；长视频自动切入 GOP 关键帧分片流式管道支持断点续传（`.lumina_resume` 支持一键清理）；支持 **In/Out 视频片段区间裁切** 与 H.264/H.265/AV1 10-bit HDR NVENC 硬编。
+- **120Hz 交互式对比视口**：支持 **卷帘分屏 / 左右并排同步缩放平移** 双视图切换、最高 12× 缩放、双击 1:1、局部原分辨率 AI 精算、双流同步视频对比播放，以及一键 **复制成品图到剪贴板**。
+- **专业批量队列**：拖拽排序、队列暂停/继续、单任务独立参数锁定、自定义预设保存、实时磁盘空间预估、定位源文件/成品，以及视频一键 **发送到音频工坊**。
+
+### 2. 离线 AI 音频工坊（Audio Studio）
+- **6 大严格分轨处理模式**：`无损剥离`（原生 `-c:a copy`）、`人声精修`（3 挡纯语音 RNNoise + 柔缓扩展门 + 低切 + 清晰增强 + Declick/De-esser + 真·双遍线性 EBU R128 响度归一 + 48kHz SoXR 升采样）、`提取人声`、`消除人声(伴奏)`、`分离双轨`、`人声/伴奏重混`（UVR `Kim_Vocal_2.onnx` GPU 引擎，带逐块峰值归一化与 67% 3× 重叠镜像填充，伴奏轨严格隔离人声滤镜）。
+- **音轨无损回填原视频（`-c:v copy`）**：零画面重编码，直接把精修/分离/重混后的音轨封装回原视频。
+- **专业波形试听与操控**：浅/深色自适应高对比指针、逐帧鼠标拖动定位、`←/→`（`±1s`）与 `Shift+←/→`（`±0.1s`）微调、独立音量与静音控制、首尾裁剪、从指针位置生成 **15s 实时效果试听**、快捷/自定义音频预设，以及定位源文件与成品。
+
+### 3. Windows 原生桌面体验
+- **160ms 无重影顺序淡切** + 停靠面板零无效模糊 + 局部硬件监控刷新 + 一键「释放性能」回收 Vulkan 显存与缓存；
+- **原生任务栏实时进度条**（进行中绿 / 暂停黄）+ 后台完成闪烁提醒 + 完成提示内置「打开目录」按钮；
+- **窗口位置/大小/最大化与深浅色主题持久化**（深/浅色圆形涟漪动画）；
+- **`Ctrl+V` 直接粘贴剪贴板截图/文件**、全局拖放（自动识别音频并路由至音频工坊）、内置 Win32 极速文件管理器、图片/视频/音频统一处理历史，以及全套快捷键（设置 → 快捷键可查）与中英双语切换。
+
+---
+
+## 工程目录结构
+
+```text
+├── lib/                 # Flutter 桌面 UI（超分工作台、音频工坊、内置文件管理器、处理历史、模型中心）
+├── shaders/             # GLSL 着色器（Anime4K、AI 扫描光束等）
+├── rust/                # lumina_core（媒体探测、空间估算、模型与管线辅助）
+├── native/              # C++20 推理与后处理内核（lumina_ncnn.dll：Vulkan ncnn / RIFE / CodeFormer / ORT GPU）
+├── windows/             # Windows Win32/DWM 无边框宿主（任务栏进度、窗口记忆、OLE 拖放、剪贴板）
+├── android/             # Android 端预留代码（尚未完成实机测试）
+├── assets/              # models_manifest.json 模型仓库清单
+├── scripts/             # build_release.ps1（便携包）与 build_installer.py（Full / Base MSI 安装包）
+├── CHANGELOG.md         # 版本更新日志
+└── PACKAGING.md         # 完整编译、校验与打包文档
+```
+
+## 快速构建与验证（Windows）
+
+完整构建步骤见 **[PACKAGING.md](./PACKAGING.md)**：
+
+```powershell
+# 1. 编译 C++20 原生内核
+cmake --build native/build-win --config Release --target lumina_ncnn -j 8
+
+# 2. 编译 Windows Release（免开发者模式）
+cmake --build build/windows/x64 --config Release --target INSTALL
+
+# 3. 分别打包 Full 安装版 & Base 安装版 MSI
+python scripts/build_installer.py --wix build/setup/toolset --version 1.0.0 --edition full
+python scripts/build_installer.py --wix build/setup/toolset --version 1.0.0 --edition base
+```
