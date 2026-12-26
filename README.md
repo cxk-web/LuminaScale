@@ -1,16 +1,30 @@
-# LuminaScale — Windows 本地 AI 图像/视频超分、补帧与离线音频工坊
+# LuminaScale — Windows & Android 本地 AI 图像/视频超分、补帧与离线音频工坊
 
-> **当前版本：`v1.0.0`（Windows x64 PC 版）**
+> **当前版本：`v1.1.0`（新增 Android 7.0 – 17 原生离线版 · 同步保留 Windows x64 PC 版 `v1.0.0`）**
 > 仓库地址：[https://github.com/cxk-web/LuminaScale](https://github.com/cxk-web/LuminaScale)
-> 说明：目前仅正式构建并验证 **Windows x64 PC 版**，Android 端代码已预留但尚未完成真机验证。
+> 最新下载：[GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest)
 
-LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ Rust** 打造的离线桌面 AI 影音增强工作站，集 **AI 画质超分、RIFE 视频补帧、离线 AI 音频工坊** 于一体，主打低显存占用、120Hz 暗房交互体验与零云端隐私泄漏。
+LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ Rust + Android MediaCodec** 打造的跨端离线 AI 影音增强工作站：
+- **Windows x64 桌面端**：集 **AI 画质超分、RIFE 视频补帧、离线 AI 音频工坊** 于一体，主打低显存占用、120Hz 暗房交互体验与零云端隐私泄漏；
+- **Android 移动端（API 24–37 / 16 KB 页对齐）**：零 FFmpeg 冗余、内置 5 套开箱即用离线模型，搭载 **逐分块 Lanczos3 直接下采样 + 零临时文件 JNI 图片直出 + 三线程双缓冲视频流水线（MediaCodec ∥ Vulkan GPU）**，支持视频超分联动 RIFE 补帧、400% 双指缩放分屏对比与前 5 秒片段试跑。
 
 ---
 
-## 发行版本说明（Windows x64）
+## 发行版本说明
 
-前往 [GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest) 按需下载以下 **3 个官方 PC 版本**（三者程序功能 100% 一致，内置 FFmpeg/FFprobe 与 VC++ 运行库，开箱即用）：
+### Android 原生离线版（`v1.1.0` · Android 7.0 – 17 / API 24–37）
+
+前往 [GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest) 按设备架构选择下载（均已通过 16 KB 页大小对齐与正式 Release 签名，内置 5 套离线模型开箱即用）：
+
+| 版本 | 文件名 | 适用设备 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **64 位主力版（推荐）** | `LuminaScale-1.1.0-android-arm64-v8a.apk` | 绝大多数现代安卓手机 / 平板（ARM64） | 体积最小（~53 MB），含 5 套内置离线模型与 Vulkan 加速 |
+| **32 位兼容版** | `LuminaScale-1.1.0-android-armeabi-v7a.apk` | 老旧 32 位安卓机型（Android 7.0+） | 体积精简（~47 MB），适配 32 位内存安全预算 |
+| **三架构通用版** | `LuminaScale-1.1.0-android-universal.apk` | 全架构手机 + x86_64 模拟器 / 平板 | 内含 `arm64-v8a + armeabi-v7a + x86_64`（~117.5 MB） |
+
+### Windows x64 PC 版（`v1.0.0`）
+
+前往 [v1.0.0 Release](https://github.com/cxk-web/LuminaScale/releases/tag/v1.0.0) 按需下载以下 **3 个官方 PC 版本**（三者程序功能 100% 一致，内置 FFmpeg/FFprobe 与 VC++ 运行库，开箱即用）：
 
 | 版本 | 文件名 | 形态 | 内置模型内容 | 适用人群 |
 | :--- | :--- | :---: | :--- | :--- |
@@ -45,12 +59,12 @@ LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ 
 ## 工程目录结构
 
 ```text
-├── lib/                 # Flutter 桌面 UI（超分工作台、音频工坊、内置文件管理器、处理历史、模型中心）
+├── lib/                 # Flutter 跨端 UI（Windows 桌面工作台/音频工坊 + Android 原生 Optical Prism 移动端）
 ├── shaders/             # GLSL 着色器（Anime4K、AI 扫描光束等）
 ├── rust/                # lumina_core（媒体探测、空间估算、模型与管线辅助）
-├── native/              # C++20 推理与后处理内核（lumina_ncnn.dll：Vulkan ncnn / RIFE / CodeFormer / ORT GPU）
+├── native/              # C++20 推理与后处理内核（Windows lumina_ncnn.dll + Android JNI liblumina_ncnn.so）
 ├── windows/             # Windows Win32/DWM 无边框宿主（任务栏进度、窗口记忆、OLE 拖放、剪贴板）
-├── android/             # Android 端预留代码（尚未完成实机测试）
+├── android/             # Android 原生宿主（MediaCodec 三线程硬件视频管线、JNI 图片直出、16KB 对齐、前台保活）
 ├── assets/              # models_manifest.json 模型仓库清单
 ├── scripts/             # build_release.ps1（便携包）与 build_installer.py（Full / Base MSI 安装包）
 ├── CHANGELOG.md         # 版本更新日志

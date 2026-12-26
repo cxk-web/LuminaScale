@@ -2,6 +2,29 @@
 
 All notable changes to **LuminaScale** are documented in this file.
 
+## [v1.1.0] - 2026-12-26 (Android Native Release · API 24–37)
+
+> 正式发布 **Android 原生离线版（Android 7.0 – 17 / API 24–37）**，全面通过 **16 KB 页大小对齐（`zipalign -P 16`）** 与 **正式 Release 签名（`CN=LuminaScale Studio`）**，提供 **ARM64 主力包 / 32 位老机包 / 三架构通用包** 3 份精简安装包（均内置 5 套开箱即用离线模型，零 FFmpeg 冗余）。Windows x64 PC 端功能完全保留未受影响。
+
+### Added
+- **原创 Optical Prism Studio 移动端原生体验（`lib/features/mobile/`）**：
+  - 4 标签单手交互工作台（`图片超分` / `视频补帧` / `视频超分` / `工坊设置`），自适应小屏、折叠屏与平板双栏布局，浅色暖雪白 + 深色黑曜石自动切换；
+  - 全部连条分段胶囊、底部悬浮岛导航栏与开关均支持 **0ms 横向跟手拖动 + 跨格触觉反馈 + `easeOutBack` 弹性吸附**；
+  - 同图层原生移动端弹窗：内置 **模型工坊**（支持「一键拉取全部 / 一键拉取本类」批量离线下载）、**设备硬件自检**、**处理历史**、**运行日志分享/导出**，以及「工坊设置 → 关于」中的 **GitHub 开源仓库与 Releases 一键直达入口**。
+- **开箱即用 5 套离线模型 + 多格式全能输入输出**：
+  - 安装包内置 5 套精选轻量化 AI 模型（`realesr-general-wdn-v3`、`upscayl-lite-4x`、`realesr-animevideov3`、`realcugan-se`、`rife-v4.25-lite`），首次启动自动原子解包至私有缓存目录，无网也能直接运行；
+  - 图片支持 `PNG / JPG / WebP（100 档自动无损）/ BMP / TIFF` 5 种输出与任意格式文件管理器导入（`HEIC / AVIF / BMP / GIF` 等）；视频支持 `MP4 / WebM / 3GP` 封装与 `H.264 / H.265 / AV1` 编码选择及兼容降级。
+- **零 FFmpeg 原生硬件媒体与 C++ / JNI 深度性能优化**：
+  - **APK 极致瘦身**：剔除 Android 端无用的 `libmpv.so` 与 `libmediakitandroidhelper.so`，通用包直降 ~38.7 MB，ARM64 主力包仅 ~53 MB；
+  - **图片超分 2× 提速 + 峰值内存砍半**：C++ 新增逐分块可分离 **Lanczos3 直接下采样**（消除 4× 模型出 2×/3× 时的 549 MiB 整帧中间分配），并打通零磁盘临时文件 **JNI `processImageDirect`**（`Bitmap → Direct ByteBuffer RGBA → Vulkan → 编码直出`），完整处理透明通道非预乘/预乘与白底合成；
+  - **三线程双缓冲并行视频流水线 + 超分联动 RIFE 补帧**：`Lumina-Decode` ∥ Vulkan GPU 主线程 ∥ `Lumina-Encode` 三段异步重叠执行，并支持视频超分页直接勾选 **「联动补帧（关闭 / 2× / 3×）」** 单次编解码直出；
+  - **400% 双指缩放分屏对比 + 视频片段试跑**：图片对比页支持双指捏合 / 双击 / `1× / 2× / 4×` 快捷缩放与视口坐标系像素级对齐分屏对比；视频双页支持 **「全片 / 前 5 秒试跑 / 自定义区间裁剪」**。
+
+### Verified
+- `flutter analyze` 0 问题，`flutter test` 25/25 全部通过；
+- 三份 Release 正式签名 APK 全部通过 `zipalign -c -P 16 4`、`apksigner verify` 与零 `libmpv.so` 门禁；
+- 已在 **Android 16 (`API 36`)** 实测零崩溃启动、JNI 直出 2× 图片超分入相册与 2.0× 缩放分屏对比，并在 **Android 17 (`API 37` · `PAGE_SIZE = 16384`)** 真实 16 KB 内核页大小下验证零崩溃启动与 Vulkan 5 模型就绪。
+
 ## [v1.0.0] - 2026-12-26 (Windows x64 PC Release)
 
 > 当前仅正式发布 **Windows x64 PC 版**（提供 **Full 全量安装版 MSI**、**Base 基础安装版 MSI** 与 **Portable 便携免安装 ZIP** 三个发行版本）；Android 端代码已预留但尚未测试。

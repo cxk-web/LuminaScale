@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ffi/lumina_ncnn_ffi.dart';
@@ -1838,7 +1839,7 @@ class _MobileAppShellState extends State<MobileAppShell>
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
-                    '1.0.0',
+                    '1.1.0',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -1857,6 +1858,32 @@ class _MobileAppShellState extends State<MobileAppShell>
                 label: '当前图形芯片',
                 value: _gpuInfo.gpuName,
                 showChevron: false,
+              ),
+              MobileDisclosureRow(
+                label: 'GitHub 开源仓库',
+                value: 'cxk-web/LuminaScale',
+                valueAccent: true,
+                onTap: () async {
+                  const repoUrl = 'https://github.com/cxk-web/LuminaScale';
+                  final ok = await AndroidMediaBridge.openExternalUrl(repoUrl);
+                  if (!ok) {
+                    await Clipboard.setData(const ClipboardData(text: repoUrl));
+                    _showToast('已复制 GitHub 仓库链接，请在浏览器中打开');
+                  }
+                },
+              ),
+              MobileDisclosureRow(
+                label: 'Releases 版本更新',
+                value: '检查最新版',
+                onTap: () async {
+                  const relUrl =
+                      'https://github.com/cxk-web/LuminaScale/releases/latest';
+                  final ok = await AndroidMediaBridge.openExternalUrl(relUrl);
+                  if (!ok) {
+                    await Clipboard.setData(const ClipboardData(text: relUrl));
+                    _showToast('已复制 Releases 链接，请在浏览器中打开');
+                  }
+                },
               ),
               MobileDisclosureRow(
                 label: '使用协议与免责声明',
