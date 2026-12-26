@@ -14,6 +14,7 @@ import '../../core/services/history_service.dart';
 import '../../core/services/lumina_service.dart';
 import '../../core/theme/lumina_theme.dart';
 import 'mobile_components.dart';
+import 'mobile_forecast.dart';
 import 'mobile_log_store.dart';
 import 'mobile_model_hub_sheet.dart';
 import 'mobile_palette.dart';
@@ -62,11 +63,14 @@ class _MobileAppShellState extends State<MobileAppShell>
   );
   List<ModelEntryView> _models = const [];
   int _cacheBytes = 0;
+  int _availableDiskBytes = -1;
   int _androidSdkInt = 36;
   late final Future<void> _runtimeReady;
   bool _busy = false;
   int _runToken = 0;
   bool _cancelled = false;
+  DateTime? _activeTaskStartedAt;
+  Timer? _etaTicker;
 
   // Tab 0: 图片放大
   final List<QueueTaskItem> _imageTasks = [];
@@ -118,6 +122,7 @@ class _MobileAppShellState extends State<MobileAppShell>
 
   @override
   void dispose() {
+    _etaTicker?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(AndroidMediaBridge.setKeepScreenOn(false));
     super.dispose();
@@ -127,6 +132,7 @@ class _MobileAppShellState extends State<MobileAppShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshCacheSize());
+      unawaited(_refreshAvailableDisk());
     }
   }
 
@@ -139,11 +145,14 @@ class _MobileAppShellState extends State<MobileAppShell>
     );
     final mem = await AndroidMediaBridge.getDeviceMemoryInfo();
     final cacheBytes = await AndroidMediaBridge.getCacheSizeBytes();
+    final outDir = AndroidMediaBridge.resolveWritableOutputDir();
+    final freeDisk = await AndroidMediaBridge.getDiskFreeBytes(outDir);
     if (!mounted) return;
     setState(() {
       _gpuInfo = gpu;
       _models = models;
       _cacheBytes = cacheBytes;
+      _availableDiskBytes = freeDisk ?? -1;
       _androidSdkInt = (mem?['sdkInt'] as num?)?.toInt() ?? 36;
       _imgModelId = _pickInstalledOrDefault(_imgModelId, const [
         'realesr-general-wdn-v3',
@@ -179,6 +188,273 @@ class _MobileAppShellState extends State<MobileAppShell>
   Future<void> _refreshCacheSize() async {
     final b = await AndroidMediaBridge.getCacheSizeBytes();
     if (mounted) setState(() => _cacheBytes = b);
+  }
+
+  Future<int> _refreshAvailableDisk() async {
+    final outDir = AndroidMediaBridge.resolveWritableOutputDir();
+    final free = await AndroidMediaBridge.getDiskFreeBytes(outDir);
+    final val = free ?? _availableDiskBytes;
+    if (mounted && free != null && _availableDiskBytes != free) {
+      setState(() => _availableDiskBytes = free);
+    }
+    return val;
+  }
+
+  double get _activeTaskElapsedSecs {
+    final started = _activeTaskStartedAt;
+    if (!_busy || started == null) return 0.0;
+    return DateTime.now().difference(started).inMilliseconds / 1000.0;
+  }
+
+  EnhancementSettings _buildImageSettings(QueueTaskItem item) {
+    final autoBoost = _blurFixMode == _BlurFixMode.auto &&
+        (item.media.megapixels < 1.2 ||
+            item.media.containerFormat == 'jpg' ||
+            item.media.containerFormat == 'jpeg');
+    return EnhancementSettings(
+      upscaleFactor: _imgScale,
+      interpFactor: ScaleFactor.x1,
+      upscaleModelId: _imgModelId,
+      performancePriority: switch (_prefs.performanceMode) {
+        'full' => PerformancePriority.quality,
+        'conservative' => PerformancePriority.speed,
+        _ => PerformancePriority.balanced,
+      },
+      imageFormat: _imgFormat,
+      imageQuality: _imgQuality,
+      denoiseStrength: autoBoost
+          ? math.max(_denoise, 0.22)
+          : (_blurFixMode == _BlurFixMode.off ? 0.0 : _denoise),
+      sharpenStrength: autoBoost
+          ? math.max(_sharpen, 0.25)
+          : (_blurFixMode == _BlurFixMode.off ? 0.0 : _sharpen),
+      demoireStrength: _demoire,
+      deblockEnabled: _deblock || autoBoost,
+      antiAliasEnabled: _antiAlias,
+    );
+  }
+
+  int get _effectiveInterpUhdMode =>
+      _interpQuality == _InterpQuality.standard &&
+              _prefs.performanceMode != 'full'
+          ? -1
+          : 1;
+
+  EnhancementSettings _buildInterpSettings(QueueTaskItem item) {
+    final srcFps = item.media.fps ?? 30.0;
+    final outFps = srcFps * _interpFactor.value;
+    final kbps = _exportBitrateKbps(
+      item.media.width,
+      item.media.height,
+      outFps,
+      _interpExportQuality,
+    );
+    final (trimS, trimE) = _resolveTrimBounds(
+      _interpTrimMode,
+      _interpTrimFrac,
+      item.media.durationSecs,
+    );
+    return EnhancementSettings(
+      upscaleFactor: ScaleFactor.x1,
+      interpFactor: _interpFactor,
+      interpModelId:
+          _interpHighQualityModel ? 'rife-v4.26' : 'rife-v4.25-lite',
+      sceneChangeThreshold:
+          _sceneCutEnabled ? _sceneCutThreshold / 100.0 : 0.0,
+      videoCodec: _interpCodec,
+      videoKbps: kbps,
+      keepAudio: _interpKeepAudio,
+      trimStartSec: trimS,
+      trimEndSec: trimE,
+      denoiseStrength: 0.0,
+      sharpenStrength: 0.0,
+      demoireStrength: 0.0,
+      deblockEnabled: false,
+      antiAliasEnabled: false,
+    );
+  }
+
+  EnhancementSettings _buildVideoSrSettings(QueueTaskItem item) {
+    final srcFps = item.media.fps ?? 30.0;
+    final outFps = srcFps * _vidComboRife.value;
+    final outW = item.media.width * _vidScale.value;
+    final outH = item.media.height * _vidScale.value;
+    final kbps = _exportBitrateKbps(
+      outW,
+      outH,
+      outFps,
+      _vidExportQuality,
+    );
+    final (trimS, trimE) = _resolveTrimBounds(
+      _vidTrimMode,
+      _vidTrimFrac,
+      item.media.durationSecs,
+    );
+    return EnhancementSettings(
+      upscaleFactor: _vidScale,
+      interpFactor: _vidComboRife,
+      upscaleModelId: _vidModelId,
+      interpModelId:
+          _interpHighQualityModel ? 'rife-v4.26' : 'rife-v4.25-lite',
+      sceneChangeThreshold:
+          _sceneCutEnabled ? _sceneCutThreshold / 100.0 : 0.0,
+      performancePriority: switch (_prefs.performanceMode) {
+        'full' => PerformancePriority.quality,
+        'conservative' => PerformancePriority.speed,
+        _ => PerformancePriority.balanced,
+      },
+      videoCodec: _vidCodec,
+      videoKbps: kbps,
+      keepAudio: _vidKeepAudio,
+      trimStartSec: trimS,
+      trimEndSec: trimE,
+    );
+  }
+
+  MobileBatchForecast _forecastForQueue({
+    required List<QueueTaskItem> queue,
+    required EnhancementSettings Function(QueueTaskItem item) buildSettings,
+    int rifeUhdMode = -1,
+    String videoContainerExt = 'mp4',
+    int? availableDiskOverride,
+  }) {
+    return MobileForecastEngine.estimateBatch(
+      queue: queue,
+      buildSettings: buildSettings,
+      availableDiskBytes: availableDiskOverride ?? _availableDiskBytes,
+      isGpu: _effectiveGpuIndex >= 0,
+      performanceMode: _prefs.performanceMode,
+      rifeUhdMode: rifeUhdMode,
+      videoContainerExt: videoContainerExt,
+    );
+  }
+
+  Future<bool> _confirmPreRunGuardrails(MobileBatchForecast forecast) async {
+    if (!mounted) return false;
+    final p = MobilePalette.of(context);
+
+    // PRIORITY #1 (HIGHEST): Exceeding available device storage is STRICTLY BLOCKED
+    // with a red warning and CANNOT be overridden.
+    if (forecast.risk == MobileStorageRisk.insufficient) {
+      final clearAndRetry = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: p.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: p.danger.withValues(alpha: 0.6), width: 1.4),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.block_rounded, color: p.danger, size: 23),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '存储空间不足 · 禁止生成',
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.danger,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            '${forecast.advisory}\n\n'
+            '预估成品体积：${formatBytes(forecast.totalOutputBytes)}\n'
+            '安全所需空间（含相册写入余量）：${formatBytes(forecast.requiredSpaceBytes)}\n'
+            '当前设备可用空间：${formatBytes(forecast.availableDiskBytes)}\n\n'
+            '为防止写满手机存储导致系统异常或数据损坏，已禁止本次生成操作。请先清理空间、减少批量任务数或改用高压缩格式（WebP/JPG/H.265）。',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.55,
+              color: p.textPrimary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('返回调整'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: p.danger),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('先清理临时缓存'),
+            ),
+          ],
+        ),
+      );
+      if (clearAndRetry == true) {
+        final freed = await AndroidMediaBridge.clearTempCache();
+        await _refreshCacheSize();
+        await _refreshAvailableDisk();
+        _showToast('已清理 ${formatBytes(freed)} 临时缓存，请重新检查可用空间');
+      }
+      return false;
+    }
+
+    // All other warnings (>1GB, >40MB lossless image, low space >=85%, high memory):
+    // Inform the user clearly; if the user insists, allow execution at user's own risk.
+    if (forecast.needsConfirmation) {
+      final title = forecast.risk == MobileStorageRisk.memoryWarning
+          ? '高内存占用风险提醒'
+          : forecast.isOverOneGigabyte
+              ? '超大文件提醒（预估超 1 GB）'
+              : forecast.risk == MobileStorageRisk.lowSpace
+                  ? '存储空间紧张提醒'
+                  : '大体积无损图片提醒';
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: p.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: p.warning, size: 23),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            '预估生成体积：${formatBytes(forecast.totalOutputBytes)}\n'
+            '预计处理耗时：${MobileForecastEngine.formatDuration(forecast.totalEstimatedSeconds)}\n'
+            '${forecast.availableDiskBytes >= 0 ? '设备剩余存储：${formatBytes(forecast.availableDiskBytes)}\n' : ''}'
+            '\n${forecast.advisory}\n\n'
+            '免责提示：若您执意按当前参数继续生成，由此可能引发的存储空间剧增、设备明显发热、卡顿或内存不足中断等后果将由您自行承担。',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.55,
+              color: p.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('返回调整参数'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('执意继续（后果自负）'),
+            ),
+          ],
+        ),
+      );
+      return proceed == true;
+    }
+
+    return true;
   }
 
   Future<void> _savePrefs(AppPreferences next) async {
@@ -300,6 +576,7 @@ class _MobileAppShellState extends State<MobileAppShell>
       if (!mounted) return;
       if (added.isNotEmpty) {
         setState(() => target.addAll(added));
+        unawaited(_refreshAvailableDisk());
       } else if (skipped > 0) {
         _showToast(
           isVideo ? '未检测到有效视频文件，请确认格式' : '未检测到有效图片文件，请确认格式',
@@ -322,6 +599,22 @@ class _MobileAppShellState extends State<MobileAppShell>
     String videoContainerExt = 'mp4',
   }) async {
     if (_busy || queue.isEmpty) return;
+    await _runtimeReady;
+    if (!mounted) return;
+
+    // Pre-run live storage, memory & >1GB large-file confirmation gate
+    final liveFreeDisk = await _refreshAvailableDisk();
+    if (!mounted) return;
+    final preForecast = _forecastForQueue(
+      queue: queue,
+      buildSettings: buildSettings,
+      rifeUhdMode: rifeUhdMode,
+      videoContainerExt: videoContainerExt,
+      availableDiskOverride: liveFreeDisk,
+    );
+    final allowed = await _confirmPreRunGuardrails(preForecast);
+    if (!allowed || !mounted || _busy || queue.isEmpty) return;
+
     final myToken = ++_runToken;
     _cancelled = false;
     setState(() {
@@ -337,12 +630,11 @@ class _MobileAppShellState extends State<MobileAppShell>
         }
       }
     });
-
-    await _runtimeReady;
-    if (!mounted || _cancelled || myToken != _runToken) {
-      if (mounted && myToken == _runToken) setState(() => _busy = false);
-      return;
-    }
+    _etaTicker?.cancel();
+    _etaTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_busy) return;
+      setState(() {});
+    });
 
     var legacyPermGranted = true;
     if (_androidSdkInt < 29) {
@@ -350,6 +642,7 @@ class _MobileAppShellState extends State<MobileAppShell>
           await AndroidMediaBridge.requestLegacyStoragePermission();
     }
     if (!mounted || _cancelled || myToken != _runToken) {
+      _etaTicker?.cancel();
       if (mounted && myToken == _runToken) setState(() => _busy = false);
       return;
     }
@@ -404,6 +697,7 @@ class _MobileAppShellState extends State<MobileAppShell>
 
         if (mounted) {
           setState(() {
+            _activeTaskStartedAt = DateTime.now();
             queue[liveIndex] = queue[liveIndex].copyWith(
               status: JobStatus.running,
               progress: 0.02,
@@ -454,7 +748,21 @@ class _MobileAppShellState extends State<MobileAppShell>
             },
           );
           sw.stop();
-          final sec = (sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1);
+          final actualSecs = sw.elapsedMilliseconds / 1000.0;
+          final baselineSecs = MobileForecastEngine.estimateBaselineSeconds(
+            item.media,
+            settings,
+            isGpu: frozenGpuIndex >= 0,
+            performanceMode: frozenPerfMode,
+            rifeUhdMode: rifeUhdMode,
+          );
+          MobileEtaCalibrator.instance.recordSample(
+            isVideo: item.media.kind == MediaKind.video,
+            isGpu: frozenGpuIndex >= 0,
+            baselineSeconds: baselineSecs,
+            actualSeconds: actualSecs,
+          );
+          final sec = actualSecs.toStringAsFixed(1);
           doneCount++;
           if (!gallerySaved) galleryFailCount++;
           MobileLogStore.instance.add(
@@ -538,11 +846,14 @@ class _MobileAppShellState extends State<MobileAppShell>
         }
       }
     } finally {
+      _etaTicker?.cancel();
+      _activeTaskStartedAt = null;
       if (hasVideos) {
         unawaited(AndroidMediaBridge.stopForegroundTask());
       }
       unawaited(AndroidMediaBridge.setKeepScreenOn(false));
       unawaited(_refreshCacheSize());
+      unawaited(_refreshAvailableDisk());
       if (mounted && myToken == _runToken) {
         setState(() => _busy = false);
         if (_cancelled) {
@@ -752,12 +1063,19 @@ class _MobileAppShellState extends State<MobileAppShell>
       ('restore', '老图去噪', Icons.healing_rounded),
     ];
 
+    final imageForecast = _forecastForQueue(
+      queue: _imageTasks,
+      buildSettings: _buildImageSettings,
+    );
+
     final heroAndLog = <Widget>[
       MobileHeroMediaCard(
         isVideo: false,
         tasks: _imageTasks,
         busy: _busy,
         targetScaleFactor: _imgScale.value,
+        forecast: imageForecast,
+        activeTaskElapsedSecs: _activeTaskElapsedSecs,
         onPick: () => _pickMedia(isVideo: false, target: _imageTasks),
         onPickAnyFile: () =>
             _pickMedia(isVideo: false, target: _imageTasks, anyFile: true),
@@ -995,12 +1313,22 @@ class _MobileAppShellState extends State<MobileAppShell>
         MobilePrimaryButton(
           label: _busy
               ? '停止处理'
-              : (pendingCount > 0 ? '开始放大 ($pendingCount 张)' : '重新放大全部'),
-          icon: _busy ? Icons.stop_rounded : Icons.auto_awesome_rounded,
-          destructive: _busy,
+              : imageForecast.blocksRun
+                  ? '存储空间不足 · 禁止生成'
+                  : (pendingCount > 0 ? '开始放大 ($pendingCount 张)' : '重新放大全部'),
+          icon: _busy
+              ? Icons.stop_rounded
+              : imageForecast.blocksRun
+                  ? Icons.block_rounded
+                  : Icons.auto_awesome_rounded,
+          destructive: _busy || imageForecast.blocksRun,
           onPressed: _busy
               ? _cancelCurrentRun
               : () {
+                  if (imageForecast.blocksRun) {
+                    unawaited(_confirmPreRunGuardrails(imageForecast));
+                    return;
+                  }
                   if (pendingCount == 0) {
                     for (int i = 0; i < _imageTasks.length; i++) {
                       _imageTasks[i] = _imageTasks[i].copyWith(
@@ -1012,37 +1340,7 @@ class _MobileAppShellState extends State<MobileAppShell>
                   _runBatch(
                     logTag: '图片放大',
                     queue: _imageTasks,
-                    buildSettings: (item) {
-                      final autoBoost = _blurFixMode == _BlurFixMode.auto &&
-                          (item.media.megapixels < 1.2 ||
-                              item.media.containerFormat == 'jpg' ||
-                              item.media.containerFormat == 'jpeg');
-                      return EnhancementSettings(
-                        upscaleFactor: _imgScale,
-                        interpFactor: ScaleFactor.x1,
-                        upscaleModelId: _imgModelId,
-                        performancePriority: switch (_prefs.performanceMode) {
-                          'full' => PerformancePriority.quality,
-                          'conservative' => PerformancePriority.speed,
-                          _ => PerformancePriority.balanced,
-                        },
-                        imageFormat: _imgFormat,
-                        imageQuality: _imgQuality,
-                        denoiseStrength: autoBoost
-                            ? math.max(_denoise, 0.22)
-                            : (_blurFixMode == _BlurFixMode.off
-                                ? 0.0
-                                : _denoise),
-                        sharpenStrength: autoBoost
-                            ? math.max(_sharpen, 0.25)
-                            : (_blurFixMode == _BlurFixMode.off
-                                ? 0.0
-                                : _sharpen),
-                        demoireStrength: _demoire,
-                        deblockEnabled: _deblock || autoBoost,
-                        antiAliasEnabled: _antiAlias,
-                      );
-                    },
+                    buildSettings: _buildImageSettings,
                   );
                 },
         ),
@@ -1174,6 +1472,12 @@ class _MobileAppShellState extends State<MobileAppShell>
   Widget _buildInterpTab() {
     final pendingCount =
         _interpTasks.where((t) => t.status != JobStatus.completed).length;
+    final interpForecast = _forecastForQueue(
+      queue: _interpTasks,
+      buildSettings: _buildInterpSettings,
+      rifeUhdMode: _effectiveInterpUhdMode,
+      videoContainerExt: _interpContainer,
+    );
 
     return MobileResponsiveTabLayout(
       storageKeyId: 'tab_interp',
@@ -1183,6 +1487,8 @@ class _MobileAppShellState extends State<MobileAppShell>
           tasks: _interpTasks,
           busy: _busy,
           targetInterpFactor: _interpFactor.value,
+          forecast: interpForecast,
+          activeTaskElapsedSecs: _activeTaskElapsedSecs,
           onPick: () => _pickMedia(isVideo: true, target: _interpTasks),
           onPickAnyFile: () =>
               _pickMedia(isVideo: true, target: _interpTasks, anyFile: true),
@@ -1327,12 +1633,22 @@ class _MobileAppShellState extends State<MobileAppShell>
           MobilePrimaryButton(
             label: _busy
                 ? '停止补帧'
-                : (pendingCount > 0 ? '开始补帧 ($pendingCount 个)' : '重新补帧全部'),
-            icon: _busy ? Icons.stop_rounded : Icons.slow_motion_video_rounded,
-            destructive: _busy,
+                : interpForecast.blocksRun
+                    ? '存储空间不足 · 禁止生成'
+                    : (pendingCount > 0 ? '开始补帧 ($pendingCount 个)' : '重新补帧全部'),
+            icon: _busy
+                ? Icons.stop_rounded
+                : interpForecast.blocksRun
+                    ? Icons.block_rounded
+                    : Icons.slow_motion_video_rounded,
+            destructive: _busy || interpForecast.blocksRun,
             onPressed: _busy
                 ? _cancelCurrentRun
                 : () {
+                    if (interpForecast.blocksRun) {
+                      unawaited(_confirmPreRunGuardrails(interpForecast));
+                      return;
+                    }
                     if (pendingCount == 0) {
                       for (int i = 0; i < _interpTasks.length; i++) {
                         _interpTasks[i] = _interpTasks[i].copyWith(
@@ -1341,49 +1657,12 @@ class _MobileAppShellState extends State<MobileAppShell>
                         );
                       }
                     }
-                    final uhdMode = _interpQuality == _InterpQuality.standard &&
-                            _prefs.performanceMode != 'full'
-                        ? -1
-                        : 1;
                     _runBatch(
                       logTag: '视频补帧',
                       queue: _interpTasks,
-                      rifeUhdMode: uhdMode,
+                      rifeUhdMode: _effectiveInterpUhdMode,
                       videoContainerExt: _interpContainer,
-                      buildSettings: (item) {
-                        final srcFps = item.media.fps ?? 30.0;
-                        final outFps = srcFps * _interpFactor.value;
-                        final kbps = _exportBitrateKbps(
-                          item.media.width,
-                          item.media.height,
-                          outFps,
-                          _interpExportQuality,
-                        );
-                        final (trimS, trimE) = _resolveTrimBounds(
-                          _interpTrimMode,
-                          _interpTrimFrac,
-                          item.media.durationSecs,
-                        );
-                        return EnhancementSettings(
-                          upscaleFactor: ScaleFactor.x1,
-                          interpFactor: _interpFactor,
-                          interpModelId: _interpHighQualityModel
-                              ? 'rife-v4.26'
-                              : 'rife-v4.25-lite',
-                          sceneChangeThreshold:
-                              _sceneCutEnabled ? _sceneCutThreshold / 100.0 : 0.0,
-                          videoCodec: _interpCodec,
-                          videoKbps: kbps,
-                          keepAudio: _interpKeepAudio,
-                          trimStartSec: trimS,
-                          trimEndSec: trimE,
-                          denoiseStrength: 0.0,
-                          sharpenStrength: 0.0,
-                          demoireStrength: 0.0,
-                          deblockEnabled: false,
-                          antiAliasEnabled: false,
-                        );
-                      },
+                      buildSettings: _buildInterpSettings,
                     );
                   },
           ),
@@ -1400,6 +1679,11 @@ class _MobileAppShellState extends State<MobileAppShell>
   Widget _buildVideoSrTab() {
     final pendingCount =
         _videoSrTasks.where((t) => t.status != JobStatus.completed).length;
+    final videoSrForecast = _forecastForQueue(
+      queue: _videoSrTasks,
+      buildSettings: _buildVideoSrSettings,
+      videoContainerExt: _vidContainer,
+    );
 
     return MobileResponsiveTabLayout(
       storageKeyId: 'tab_video_sr',
@@ -1410,6 +1694,8 @@ class _MobileAppShellState extends State<MobileAppShell>
           busy: _busy,
           targetScaleFactor: _vidScale.value,
           targetInterpFactor: _vidComboRife.value,
+          forecast: videoSrForecast,
+          activeTaskElapsedSecs: _activeTaskElapsedSecs,
           onPick: () => _pickMedia(isVideo: true, target: _videoSrTasks),
           onPickAnyFile: () =>
               _pickMedia(isVideo: true, target: _videoSrTasks, anyFile: true),
@@ -1551,12 +1837,22 @@ class _MobileAppShellState extends State<MobileAppShell>
           MobilePrimaryButton(
             label: _busy
                 ? '停止超分'
-                : (pendingCount > 0 ? '开始超分 ($pendingCount 个)' : '重新超分全部'),
-            icon: _busy ? Icons.stop_rounded : Icons.smart_display_rounded,
-            destructive: _busy,
+                : videoSrForecast.blocksRun
+                    ? '存储空间不足 · 禁止生成'
+                    : (pendingCount > 0 ? '开始超分 ($pendingCount 个)' : '重新超分全部'),
+            icon: _busy
+                ? Icons.stop_rounded
+                : videoSrForecast.blocksRun
+                    ? Icons.block_rounded
+                    : Icons.smart_display_rounded,
+            destructive: _busy || videoSrForecast.blocksRun,
             onPressed: _busy
                 ? _cancelCurrentRun
                 : () {
+                    if (videoSrForecast.blocksRun) {
+                      unawaited(_confirmPreRunGuardrails(videoSrForecast));
+                      return;
+                    }
                     if (pendingCount == 0) {
                       for (int i = 0; i < _videoSrTasks.length; i++) {
                         _videoSrTasks[i] = _videoSrTasks[i].copyWith(
@@ -1569,43 +1865,7 @@ class _MobileAppShellState extends State<MobileAppShell>
                       logTag: '视频超分',
                       queue: _videoSrTasks,
                       videoContainerExt: _vidContainer,
-                      buildSettings: (item) {
-                        final srcFps = item.media.fps ?? 30.0;
-                        final outFps = srcFps * _vidComboRife.value;
-                        final outW = item.media.width * _vidScale.value;
-                        final outH = item.media.height * _vidScale.value;
-                        final kbps = _exportBitrateKbps(
-                          outW,
-                          outH,
-                          outFps,
-                          _vidExportQuality,
-                        );
-                        final (trimS, trimE) = _resolveTrimBounds(
-                          _vidTrimMode,
-                          _vidTrimFrac,
-                          item.media.durationSecs,
-                        );
-                        return EnhancementSettings(
-                          upscaleFactor: _vidScale,
-                          interpFactor: _vidComboRife,
-                          upscaleModelId: _vidModelId,
-                          interpModelId: _interpHighQualityModel
-                              ? 'rife-v4.26'
-                              : 'rife-v4.25-lite',
-                          sceneChangeThreshold:
-                              _sceneCutEnabled ? _sceneCutThreshold / 100.0 : 0.0,
-                          performancePriority: switch (_prefs.performanceMode) {
-                            'full' => PerformancePriority.quality,
-                            'conservative' => PerformancePriority.speed,
-                            _ => PerformancePriority.balanced,
-                          },
-                          videoCodec: _vidCodec,
-                          videoKbps: kbps,
-                          keepAudio: _vidKeepAudio,
-                          trimStartSec: trimS,
-                          trimEndSec: trimE,
-                        );
-                      },
+                      buildSettings: _buildVideoSrSettings,
                     );
                   },
           ),
@@ -1763,6 +2023,7 @@ class _MobileAppShellState extends State<MobileAppShell>
                   }
                   final freed = await AndroidMediaBridge.clearTempCache();
                   await _refreshCacheSize();
+                  await _refreshAvailableDisk();
                   _showToast('已释放 ${formatBytes(freed)} 临时缓存');
                 },
               ),
@@ -1839,7 +2100,7 @@ class _MobileAppShellState extends State<MobileAppShell>
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
-                    '1.1.1',
+                    '1.2.0',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,

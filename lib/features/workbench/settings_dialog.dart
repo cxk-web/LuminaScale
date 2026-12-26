@@ -11,7 +11,7 @@ const String kLuminaLicenseUrl =
     'https://github.com/cxk-web/LuminaScale/blob/main/LICENSE';
 const String kLuminaThirdPartyLicensesUrl =
     'https://github.com/cxk-web/LuminaScale/blob/main/THIRD_PARTY_LICENSES.md';
-const String kLuminaAppVersion = 'v1.1.1';
+const String kLuminaAppVersion = 'v1.2.0';
 
 class SettingsDialog extends StatefulWidget {
   const SettingsDialog({

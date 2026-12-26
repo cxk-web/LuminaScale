@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/android_media_bridge.dart';
 import '../../core/theme/lumina_theme.dart';
+import 'mobile_forecast.dart';
 import 'mobile_log_store.dart';
 import 'mobile_palette.dart';
 
@@ -193,6 +194,8 @@ class MobileHeroMediaCard extends StatelessWidget {
     this.targetScaleFactor = 1,
     this.targetInterpFactor = 1,
     this.onCompareImage,
+    this.forecast,
+    this.activeTaskElapsedSecs = 0.0,
   });
 
   final bool isVideo;
@@ -205,6 +208,8 @@ class MobileHeroMediaCard extends StatelessWidget {
   final int targetScaleFactor;
   final int targetInterpFactor;
   final ValueChanged<QueueTaskItem>? onCompareImage;
+  final MobileBatchForecast? forecast;
+  final double activeTaskElapsedSecs;
 
   @override
   Widget build(BuildContext context) {
@@ -401,6 +406,10 @@ class MobileHeroMediaCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
+          if (forecast != null && forecast!.activeItemCount > 0) ...[
+            MobileForecastStrip(forecast: forecast!),
+            const SizedBox(height: 10),
+          ],
           for (int i = 0; i < tasks.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
             _MobileTaskRow(
@@ -409,6 +418,11 @@ class MobileHeroMediaCard extends StatelessWidget {
               busy: busy,
               targetScaleFactor: targetScaleFactor,
               targetInterpFactor: targetInterpFactor,
+              itemForecast: forecast?.items[tasks[i].id],
+              availableDiskBytes: forecast?.availableDiskBytes ?? -1,
+              activeElapsedSecs: tasks[i].status == JobStatus.running
+                  ? activeTaskElapsedSecs
+                  : 0.0,
               onRemove: () => onRemove(tasks[i].id),
               onCompare: (!isVideo &&
                       tasks[i].status == JobStatus.completed &&
@@ -476,6 +490,165 @@ class _ViewfinderReticlePainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
+/// Compact Optical Prism storage-awareness + pre-run ETA telemetry strip.
+class MobileForecastStrip extends StatelessWidget {
+  const MobileForecastStrip({super.key, required this.forecast});
+
+  final MobileBatchForecast forecast;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MobilePalette.of(context);
+    final bool hardBlocked = forecast.risk == MobileStorageRisk.insufficient;
+    final Color statusColor = switch (forecast.risk) {
+      MobileStorageRisk.safe => p.success,
+      MobileStorageRisk.largeFile ||
+      MobileStorageRisk.lowSpace ||
+      MobileStorageRisk.memoryWarning =>
+        p.warning,
+      MobileStorageRisk.insufficient => p.danger,
+    };
+    final bool hasDisk = forecast.availableDiskBytes >= 0;
+    final double barValue = hasDisk ? forecast.diskUsageRatio.clamp(0.03, 1.0) : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
+      decoration: BoxDecoration(
+        color: forecast.risk == MobileStorageRisk.safe
+            ? p.track.withValues(alpha: 0.72)
+            : statusColor.withValues(
+                alpha: hardBlocked
+                    ? (p.isDark ? 0.22 : 0.13)
+                    : (p.isDark ? 0.14 : 0.09),
+              ),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: forecast.risk == MobileStorageRisk.safe
+              ? p.outline.withValues(alpha: 0.55)
+              : statusColor.withValues(alpha: hardBlocked ? 0.85 : 0.45),
+          width: hardBlocked ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hardBlocked) ...[
+            Row(
+              children: [
+                Icon(Icons.block_rounded, size: 15, color: p.danger),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    '超出设备可用存储上限 · 已禁止生成',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: p.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          Wrap(
+            spacing: 10,
+            runSpacing: 5,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _metricChip(
+                icon: Icons.data_usage_rounded,
+                color: hardBlocked
+                    ? p.danger
+                    : (forecast.isOverOneGigabyte || forecast.hasLargeSingleImage
+                        ? p.warning
+                        : p.accent),
+                label: '预估 ${formatBytes(forecast.totalOutputBytes)}',
+                textColor: hardBlocked ? p.danger : p.textPrimary,
+              ),
+              _metricChip(
+                icon: Icons.schedule_rounded,
+                color: p.accent,
+                label: '预计 ${MobileForecastEngine.formatDuration(forecast.totalEstimatedSeconds, prefixApprox: false)}',
+                textColor: p.textPrimary,
+              ),
+              if (hasDisk)
+                _metricChip(
+                  icon: Icons.sd_storage_outlined,
+                  color: statusColor,
+                  label: '剩余 ${formatBytes(forecast.availableDiskBytes)}',
+                  textColor: hardBlocked ? p.danger : p.textSecondary,
+                ),
+            ],
+          ),
+          if (hasDisk) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: barValue,
+                minHeight: 3.5,
+                backgroundColor: p.card.withValues(alpha: 0.8),
+                valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+              ),
+            ),
+          ],
+          if (forecast.advisory.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  forecast.blocksRun
+                      ? Icons.error_outline_rounded
+                      : Icons.warning_amber_rounded,
+                  size: 14,
+                  color: statusColor,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    forecast.advisory,
+                    style: TextStyle(
+                      fontSize: 11.2,
+                      height: 1.38,
+                      fontWeight: FontWeight.w600,
+                      color: statusColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _metricChip({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required Color textColor,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13.5, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MobileTaskRow extends StatelessWidget {
   const _MobileTaskRow({
     required this.task,
@@ -484,6 +657,9 @@ class _MobileTaskRow extends StatelessWidget {
     required this.targetScaleFactor,
     required this.targetInterpFactor,
     required this.onRemove,
+    this.itemForecast,
+    this.availableDiskBytes = -1,
+    this.activeElapsedSecs = 0.0,
     this.onCompare,
   });
 
@@ -493,6 +669,9 @@ class _MobileTaskRow extends StatelessWidget {
   final int targetScaleFactor;
   final int targetInterpFactor;
   final VoidCallback onRemove;
+  final MobileItemForecast? itemForecast;
+  final int availableDiskBytes;
+  final double activeElapsedSecs;
   final VoidCallback? onCompare;
 
   @override
@@ -587,6 +766,43 @@ class _MobileTaskRow extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (itemForecast != null &&
+                        task.status != JobStatus.completed) ...[
+                      const SizedBox(height: 2),
+                      Builder(
+                        builder: (_) {
+                          final overDisk = availableDiskBytes >= 0 &&
+                              itemForecast!.estimatedOutputBytes > availableDiskBytes;
+                          final badge = overDisk
+                              ? ' · 超存储上限（禁止）'
+                              : itemForecast!.isOverOneGigabyte
+                                  ? ' · 超 1 GB'
+                                  : itemForecast!.exceedsMemoryLimit
+                                      ? ' · 高内存风险'
+                                      : '';
+                          final isWarn = overDisk ||
+                              itemForecast!.exceedsMemoryLimit ||
+                              itemForecast!.isOverOneGigabyte ||
+                              itemForecast!.isLargeSingleImage;
+                          return Text(
+                            '预估 ${formatBytes(itemForecast!.estimatedOutputBytes)}'
+                            ' · ${MobileForecastEngine.formatDuration(itemForecast!.estimatedSeconds)}'
+                            '$badge',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: isWarn ? FontWeight.w700 : FontWeight.w500,
+                              color: overDisk
+                                  ? p.danger
+                                  : isWarn
+                                      ? p.warning
+                                      : p.textSecondary,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -638,8 +854,24 @@ class _MobileTaskRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${(task.progress * 100).round()}%'
-                  '${task.currentFps > 0.05 ? ' · ${task.currentFps.toStringAsFixed(1)} fps' : ''}',
+                  () {
+                    final pct = '${(task.progress * 100).round()}%';
+                    final fpsStr = task.currentFps > 0.05
+                        ? ' · ${task.currentFps.toStringAsFixed(1)} fps'
+                        : '';
+                    final preEst = itemForecast?.estimatedSeconds ?? 0.0;
+                    final remSecs = preEst > 0 || task.currentFps > 0.1
+                        ? MobileForecastEngine.computeLiveRemainingSeconds(
+                            task: task,
+                            preRunEstimatedSeconds: preEst > 0 ? preEst : 4.0,
+                            elapsedSeconds: activeElapsedSecs,
+                          )
+                        : 0.0;
+                    final etaStr = remSecs > 0
+                        ? ' · 剩${MobileForecastEngine.formatDuration(remSecs)}'
+                        : '';
+                    return '$pct$fpsStr$etaStr';
+                  }(),
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,

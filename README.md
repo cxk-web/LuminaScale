@@ -1,6 +1,6 @@
 # LuminaScale — Windows & Android 本地 AI 图像/视频超分、补帧与离线音频工坊
 
-> **当前版本：`v1.1.1`（Android 7.0 – 17 原生离线版 + MIT 开源合规完善 · 同步保留 Windows x64 PC 版 `v1.0.0`）**
+> **当前版本：`v1.2.0`（Android 存储感知、超存储硬拦截与双阶段 ETA · 已全面接入 MIT 协议与双端免责声明）**
 > 仓库地址：[https://github.com/cxk-web/LuminaScale](https://github.com/cxk-web/LuminaScale)
 > 最新下载：[GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest)
 
@@ -12,19 +12,19 @@ LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ 
 
 ## 发行版本说明
 
-### Android 原生离线版（`v1.1.1` · Android 7.0 – 17 / API 24–37）
+### Android 原生离线版（`v1.2.0` · Android 7.0 – 17 / API 24–37）
 
 前往 [GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest) 按设备架构选择下载（均已通过 16 KB 页大小对齐与正式 Release 签名，内置 5 套离线模型开箱即用）：
 
 | 版本 | 文件名 | 适用设备 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **64 位主力版（推荐）** | `LuminaScale-1.1.1-android-arm64-v8a.apk` | 绝大多数现代安卓手机 / 平板（ARM64） | 体积最小（~53 MB），含 5 套内置离线模型与 Vulkan 加速 |
-| **32 位兼容版** | `LuminaScale-1.1.1-android-armeabi-v7a.apk` | 老旧 32 位安卓机型（Android 7.0+） | 体积精简（~47 MB），适配 32 位内存安全预算 |
-| **三架构通用版** | `LuminaScale-1.1.1-android-universal.apk` | 全架构手机 + x86_64 模拟器 / 平板 | 内含 `arm64-v8a + armeabi-v7a + x86_64`（~117.5 MB） |
+| **64 位主力版（推荐）** | `LuminaScale-1.2.0-android-arm64-v8a.apk` | 绝大多数现代安卓手机 / 平板（ARM64） | 体积最小（~53 MB），含 5 套内置离线模型与 Vulkan 加速 |
+| **32 位兼容版** | `LuminaScale-1.2.0-android-armeabi-v7a.apk` | 老旧 32 位安卓机型（Android 7.0+） | 体积精简（~47 MB），适配 32 位内存安全预算 |
+| **三架构通用版** | `LuminaScale-1.2.0-android-universal.apk` | 全架构手机 + x86_64 模拟器 / 平板 | 内含 `arm64-v8a + armeabi-v7a + x86_64`（~117.5 MB） |
 
-### Windows x64 PC 版（`v1.0.0`）
+### Windows x64 PC 版
 
-前往 [v1.0.0 Release](https://github.com/cxk-web/LuminaScale/releases/tag/v1.0.0) 按需下载以下 **3 个官方 PC 版本**（三者程序功能 100% 一致，内置 FFmpeg/FFprobe 与 VC++ 运行库，开箱即用）：
+> 注：早期未内置免责声明与 MIT 许可文件的旧版 PC 发行包已下架；新版 PC 源码已内置中英双语免责声明与开源许可入口，可按下方构建命令从源码编译，或等待新版 PC 安装包发布。以下为 PC 端支持的 3 种官方构建形态说明：
 
 | 版本 | 文件名 | 形态 | 内置模型内容 | 适用人群 |
 | :--- | :--- | :---: | :--- | :--- |
