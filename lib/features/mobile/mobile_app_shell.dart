@@ -1839,7 +1839,7 @@ class _MobileAppShellState extends State<MobileAppShell>
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
-                    '1.1.0',
+                    '1.1.1',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,

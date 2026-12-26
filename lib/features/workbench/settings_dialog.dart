@@ -7,7 +7,11 @@ import '../../core/theme/lumina_theme.dart';
 import 'workbench_shortcuts.dart';
 
 const String kLuminaGitHubRepoUrl = 'https://github.com/cxk-web/LuminaScale';
-const String kLuminaAppVersion = 'v1.0.0';
+const String kLuminaLicenseUrl =
+    'https://github.com/cxk-web/LuminaScale/blob/main/LICENSE';
+const String kLuminaThirdPartyLicensesUrl =
+    'https://github.com/cxk-web/LuminaScale/blob/main/THIRD_PARTY_LICENSES.md';
+const String kLuminaAppVersion = 'v1.1.1';
 
 class SettingsDialog extends StatefulWidget {
   const SettingsDialog({
@@ -526,11 +530,205 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            key: const ValueKey('about-disclaimer-btn'),
+                            onPressed: () => _showDisclaimerDialog(context),
+                            icon: const Icon(
+                              Icons.gavel_rounded,
+                              size: 15,
+                            ),
+                            label: Text(
+                              tr('免责声明与开源许可', 'Disclaimer & Licenses'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        tr(
+                          'MIT 开源协议 · 本地离线处理 · 按现状提供（AS IS）',
+                          'MIT License · 100% Local Offline · Provided AS IS',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+                        ),
+                      ),
                     ],
                   ),
                 },
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showDisclaimerDialog(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget sectionBlock(String heading, String body) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            style: TextStyle(
+              fontSize: 12.2,
+              height: 1.55,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: SizedBox(
+          width: 520,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.gavel_rounded, color: colors.primary, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        tr('免责声明与开源许可', 'Disclaimer & Open-Source Licenses'),
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: colors.primary.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: Text(
+                            tr(
+                              '本地离线承诺：全部图像、视频与音频 AI 推理均在您的本机离线执行，除您主动拉取模型或打开外部链接外，不采集、不上传任何个人文件或隐私数据。',
+                              'Local Offline Guarantee: All image, video, and audio AI inference runs locally on your machine. No media or personal data is collected or uploaded unless you explicitly download models or open external links.',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12.3,
+                              height: 1.55,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        sectionBlock(
+                          tr('1. MIT 开源协议与按现状提供（AS IS）', '1. MIT License & Provided "AS IS"'),
+                          tr(
+                            'LuminaScale 本体源码遵循 MIT License 开源免费提供，不附带任何明示或默示担保。开发者不对因使用、中断、系统兼容、硬件异常或操作不当引起的数据丢失、设备损耗或间接损害承担赔偿责任，处理重要原件前请务必自行备份。',
+                            'LuminaScale source code is released under the MIT License without warranty of any kind, express or implied. The authors are not liable for data loss, hardware wear, or indirect damages. Always back up important originals before processing.',
+                          ),
+                        ),
+                        sectionBlock(
+                          tr('2. 第三方引擎与 AI 模型许可隔离', '2. Third-Party Runtimes & AI Model Weights'),
+                          tr(
+                            '内置或按需下载的第三方组件（ncnn、ONNX Runtime、FFmpeg、libmpv、RNNoise 等）与模型权重（Real-ESRGAN、Real-CUGAN、RIFE、CodeFormer、UVR、MobileCLIP2 等）版权归原作者所有，遵循各自原许可协议。部分模型（如 CodeFormer / S-Lab 1.0）限制非商业用途，用于商业场景前请自行核验上游许可并承担合规责任。',
+                            'Bundled or downloaded third-party runtimes (ncnn, ONNX Runtime, FFmpeg, libmpv, RNNoise) and AI model weights (Real-ESRGAN, Real-CUGAN, RIFE, CodeFormer, UVR, MobileCLIP2, etc.) remain the property of their respective authors under their own licenses. Some models (e.g. CodeFormer / S-Lab 1.0) restrict commercial use; users are solely responsible for upstream license compliance.',
+                          ),
+                        ),
+                        sectionBlock(
+                          tr('3. AI 重建边界与合法素材授权', '3. AI Reconstruction Limits & Lawful Content'),
+                          tr(
+                            'AI 超分、人脸精修、光流补帧与人声分离均属于概率推测重建，不保证与原始物理事实完全一致，请勿用于司法取证、医疗诊断等严肃场景。请仅处理您拥有合法著作权、肖像权及使用授权的素材，严禁用于侵权或违法用途。',
+                            'AI upscaling, face restoration, interpolation, and vocal separation synthesize plausible details and do not guarantee physical fidelity. Do not rely on outputs for forensic, legal, or medical evidence. Process only media you have lawful rights to use.',
+                          ),
+                        ),
+                        sectionBlock(
+                          tr('4. 高负载硬件提示', '4. Sustained Hardware Load'),
+                          tr(
+                            '长时间 GPU/Vulkan/DirectML 满载运算会显著提升功耗与温度，请确保设备散热与供电良好；如出现驱动重置或过热降频，请调低分块或切换均衡/保守性能模式。',
+                            'Sustained GPU/Vulkan/DirectML workloads increase power draw and heat. Ensure adequate cooling and power delivery, and lower tile size or performance mode if throttling occurs.',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => WindowsWindowBridge.openExternalUrl(
+                        kLuminaLicenseUrl,
+                      ),
+                      icon: const Icon(Icons.description_outlined, size: 15),
+                      label: Text(tr('查看 MIT 协议', 'MIT License')),
+                    ),
+                    const SizedBox(width: 4),
+                    TextButton.icon(
+                      onPressed: () => WindowsWindowBridge.openExternalUrl(
+                        kLuminaThirdPartyLicensesUrl,
+                      ),
+                      icon: const Icon(Icons.inventory_2_outlined, size: 15),
+                      label: Text(tr('第三方许可清单', 'Third-Party List')),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(tr('我知道了', 'Close')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

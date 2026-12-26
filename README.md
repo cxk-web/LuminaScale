@@ -1,6 +1,6 @@
 # LuminaScale — Windows & Android 本地 AI 图像/视频超分、补帧与离线音频工坊
 
-> **当前版本：`v1.1.0`（新增 Android 7.0 – 17 原生离线版 · 同步保留 Windows x64 PC 版 `v1.0.0`）**
+> **当前版本：`v1.1.1`（Android 7.0 – 17 原生离线版 + MIT 开源合规完善 · 同步保留 Windows x64 PC 版 `v1.0.0`）**
 > 仓库地址：[https://github.com/cxk-web/LuminaScale](https://github.com/cxk-web/LuminaScale)
 > 最新下载：[GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest)
 
@@ -12,15 +12,15 @@ LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ 
 
 ## 发行版本说明
 
-### Android 原生离线版（`v1.1.0` · Android 7.0 – 17 / API 24–37）
+### Android 原生离线版（`v1.1.1` · Android 7.0 – 17 / API 24–37）
 
 前往 [GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest) 按设备架构选择下载（均已通过 16 KB 页大小对齐与正式 Release 签名，内置 5 套离线模型开箱即用）：
 
 | 版本 | 文件名 | 适用设备 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **64 位主力版（推荐）** | `LuminaScale-1.1.0-android-arm64-v8a.apk` | 绝大多数现代安卓手机 / 平板（ARM64） | 体积最小（~53 MB），含 5 套内置离线模型与 Vulkan 加速 |
-| **32 位兼容版** | `LuminaScale-1.1.0-android-armeabi-v7a.apk` | 老旧 32 位安卓机型（Android 7.0+） | 体积精简（~47 MB），适配 32 位内存安全预算 |
-| **三架构通用版** | `LuminaScale-1.1.0-android-universal.apk` | 全架构手机 + x86_64 模拟器 / 平板 | 内含 `arm64-v8a + armeabi-v7a + x86_64`（~117.5 MB） |
+| **64 位主力版（推荐）** | `LuminaScale-1.1.1-android-arm64-v8a.apk` | 绝大多数现代安卓手机 / 平板（ARM64） | 体积最小（~53 MB），含 5 套内置离线模型与 Vulkan 加速 |
+| **32 位兼容版** | `LuminaScale-1.1.1-android-armeabi-v7a.apk` | 老旧 32 位安卓机型（Android 7.0+） | 体积精简（~47 MB），适配 32 位内存安全预算 |
+| **三架构通用版** | `LuminaScale-1.1.1-android-universal.apk` | 全架构手机 + x86_64 模拟器 / 平板 | 内含 `arm64-v8a + armeabi-v7a + x86_64`（~117.5 MB） |
 
 ### Windows x64 PC 版（`v1.0.0`）
 
@@ -67,6 +67,8 @@ LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ 
 ├── android/             # Android 原生宿主（MediaCodec 三线程硬件视频管线、JNI 图片直出、16KB 对齐、前台保活）
 ├── assets/              # models_manifest.json 模型仓库清单
 ├── scripts/             # build_release.ps1（便携包）与 build_installer.py（Full / Base MSI 安装包）
+├── LICENSE              # MIT 开源许可证（LuminaScale 本体源码）
+├── THIRD_PARTY_LICENSES.md # 第三方引擎与 AI 模型权重归属及许可说明
 ├── CHANGELOG.md         # 版本更新日志
 └── PACKAGING.md         # 完整编译、校验与打包文档
 ```
@@ -86,3 +88,13 @@ cmake --build build/windows/x64 --config Release --target INSTALL
 python scripts/build_installer.py --wix build/setup/toolset --version 1.0.0 --edition full
 python scripts/build_installer.py --wix build/setup/toolset --version 1.0.0 --edition base
 ```
+
+---
+
+## 免责声明与开源许可
+
+- **本体开源协议**：LuminaScale 本体源码遵循 **[MIT License](./LICENSE)** 开源发布。
+- **第三方引擎与模型权重许可**：安装包内附及「模型中心 / 模型工坊」按需拉取的第三方运行库（`ncnn`、`ONNX Runtime`、`FFmpeg`、`RNNoise` 等）与 AI 模型权重（`Real-ESRGAN`、`Real-CUGAN`、`RIFE`、`CodeFormer`、`UVR`、`MobileCLIP2` 等）版权均归原作者所有，遵循各自原许可协议，详见 **[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)**。其中部分模型（如 **CodeFormer / S-Lab 1.0**）明确限制非商业用途，若用于商业场景请务必自行核验上游协议并承担合规责任。
+- **本地离线隐私声明**：本软件全部图像、视频与音频 AI 推理均在用户本机离线完成；除用户主动下载模型权重或点击打开外部链接外，不采集、不上传任何个人文件或隐私数据。
+- **AI 重建边界与合法授权**：AI 超分、人脸精修、补帧与人声分离均属于算法概率重建，不保证与原始物理信息完全一致，请勿将处理结果用于司法取证、医疗诊断等严肃场景；请仅处理您拥有合法著作权、肖像权及使用授权的素材，严禁用于侵权或违法用途。
+- **按现状提供与风险提示（AS IS）**：本软件按「现状」免费提供，不附带任何明示或默示担保。GPU / Vulkan 持续满载运算（尤其是移动端「全速」模式）会导致设备升温与耗电增加，处理重要素材前请自行备份原件；作者不对因使用本软件导致的硬件损耗、数据丢失或任何直接/间接损害承担赔偿责任。

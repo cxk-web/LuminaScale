@@ -1296,7 +1296,7 @@ class MobileDisclaimerScreen extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Text(
-                              '全部 AI 超分与光流补帧均在您的设备本地离线运行，内置 5 套开箱即用模型，绝不上传任何图片或视频。请先备份重要原件，长视频建议先试短片段。',
+                              '本地离线承诺：全部 AI 超分与光流补帧均在您的设备本地离线运行，内置 5 套开箱即用模型，除主动下载扩展模型或打开外部链接外，绝不采集或上传任何个人图片、视频与隐私数据。处理重要原件前请先自行备份。',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 height: 1.6,
@@ -1306,11 +1306,84 @@ class MobileDisclaimerScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          _item(p, '1. 性能与温控', 'GPU/Vulkan 持续推理会增加耗电与发热。「全速」模式将关闭应用温控退避，如机身明显发烫请及时暂停。'),
+                          _item(
+                            p,
+                            '1. MIT 开源协议与按现状提供（AS IS）',
+                            'LuminaScale 本体源码按 MIT License 开源免费提供，不附带任何明示或默示担保。开发者不对因使用、中断、系统兼容、硬件异常或操作不当造成的数据丢失、设备损耗或间接损害承担赔偿责任。',
+                          ),
                           const SizedBox(height: 12),
-                          _item(p, '2. 后台保活', '长视频建议在「工坊设置」中放宽电池优化并开启通知权限，减少切后台被系统回收的概率。'),
+                          _item(
+                            p,
+                            '2. 第三方引擎与 AI 模型许可',
+                            '内置及「模型工坊」可下载的 ncnn、Real-ESRGAN、Real-CUGAN、Waifu2x、RIFE 等第三方引擎与模型权重版权归原作者所有，遵循各自原开源许可协议；如用于商业用途请自行核验上游协议合规性。',
+                          ),
                           const SizedBox(height: 12),
-                          _item(p, '3. 版权与结果说明', 'AI 重建细节可能与原画面存在微小差异，请仅处理您拥有合法使用权的素材。'),
+                          _item(
+                            p,
+                            '3. AI 重建边界与合法素材',
+                            'AI 超分与光流补帧属于算法概率重建，不保证与原始物理画面完全一致，请勿用于司法取证、医疗诊断等严肃场景；请仅处理您拥有合法著作权与肖像权授权的素材，严禁用于侵权或违法用途。',
+                          ),
+                          const SizedBox(height: 12),
+                          _item(
+                            p,
+                            '4. 性能、温控与后台保活',
+                            'GPU/Vulkan 持续推理会增加耗电与发热，「全速」模式将关闭应用温控退避，如机身明显发烫请及时暂停；长视频建议先试「前 5 秒试跑」，并在「工坊设置」中放宽电池优化与开启通知权限。',
+                          ),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => AndroidMediaBridge.openExternalUrl(
+                                  'https://github.com/cxk-web/LuminaScale/blob/main/LICENSE',
+                                ),
+                                icon: Icon(
+                                  Icons.description_outlined,
+                                  size: 16,
+                                  color: p.accent,
+                                ),
+                                label: Text(
+                                  'MIT 协议原文',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(color: p.outline),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => AndroidMediaBridge.openExternalUrl(
+                                  'https://github.com/cxk-web/LuminaScale/blob/main/THIRD_PARTY_LICENSES.md',
+                                ),
+                                icon: Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 16,
+                                  color: p.accent,
+                                ),
+                                label: Text(
+                                  '第三方许可清单',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(color: p.outline),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),

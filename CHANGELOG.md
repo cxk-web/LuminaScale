@@ -2,6 +2,19 @@
 
 All notable changes to **LuminaScale** are documented in this file.
 
+## [v1.1.1] - 2026-12-26 (MIT License, Third-Party Attributions & Dual-Platform Disclaimers)
+
+> 为仓库正式确立 **MIT 开源许可证**，补齐第三方引擎与 AI 模型权重许可清单，并同步完善 Windows 与 Android 双端内置免责声明与开源许可入口。
+
+### Added
+- **开源许可与合规文档**：
+  - 根目录新增标准 **[LICENSE](./LICENSE)**（MIT License，`Copyright (c) 2026 cxk-web (LuminaScale)`）；
+  - 根目录新增 **[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)**，明确隔离 LuminaScale 本体 MIT 协议与第三方运行库（Flutter、ncnn、ONNX Runtime、FFmpeg、libmpv、RNNoise 等）及 11 大类 AI 模型权重（特别标注 CodeFormer / S-Lab 1.0 非商业限制）；
+  - [README.md](./README.md) 同步补充「免责声明与开源许可」章节与仓库目录索引。
+- **Windows & Android 双端免责声明完善**：
+  - **Windows 端**（`settings_dialog.dart`）：「设置 → 关于」新增 **`免责声明与开源许可`** 中英双语弹窗（涵盖本地离线承诺、MIT/AS IS 无担保、第三方模型许可隔离、AI 重建边界与高负载散热提示），内置直达 GitHub `LICENSE` 与 `THIRD_PARTY_LICENSES.md` 快捷入口；
+  - **Android 端**（`mobile_components.dart`）：首次启动与「工坊设置 → 关于 → 使用协议与免责声明」升级为完整 4 条款，底部新增 **`MIT 协议原文`** 与 **`第三方许可清单`** 一键跳转按钮。
+
 ## [v1.1.0] - 2026-12-26 (Android Native Release · API 24–37)
 
 > 正式发布 **Android 原生离线版（Android 7.0 – 17 / API 24–37）**，全面通过 **16 KB 页大小对齐（`zipalign -P 16`）** 与 **正式 Release 签名（`CN=LuminaScale Studio`）**，提供 **ARM64 主力包 / 32 位老机包 / 三架构通用包** 3 份精简安装包（均内置 5 套开箱即用离线模型，零 FFmpeg 冗余）。Windows x64 PC 端功能完全保留未受影响。
