@@ -2,11 +2,20 @@
 
 All notable changes to **LuminaScale** are documented in this file.
 
-## [v1.2.0] - 2026-12-26 (Android Storage Awareness, >1GB Guardrails & Dual-Stage ETA)
+## [v1.2.0] - 2026-12-27 (Windows x64 Fast Installer & Safe Uninstall + Android Storage Guard & ETA)
 
-> Android 端新增全链路 **实时存储空间感知、超大文件（>1 GB / >40 MB 无损大图）二次确认拦截、逐任务预估成品大小** 与 **双阶段自校准预估耗时（运行前预计 + 运行中动态倒计时 ETA）**。
+> **Windows x64 与 Android 双端同步发布 `v1.2.0`**：Windows 端全面升级极速安装器（4×–8× 提速、自动创建 `LuminaScale\` 专属子目录、安装期可选快捷方式、设置页双重防误触安全卸载与零残留卸载），Android 端新增全链路 **实时存储空间感知、最高优先级超存储硬拦截、大文件提醒** 与 **双阶段自校准 ETA**；双端均已完整接入 MIT 协议与免责声明。
 
-### Added
+### Added (Windows x64)
+- **新一代极速 MSI 安装器（`scripts/build_installer.py`）**：
+  - **自动创建 `LuminaScale\` 专属目录**：安装向导选择任意盘符或父目录（如 `D:\`）会即时自动补全为 `D:\LuminaScale\`（手输路径与静默安装同样兜底，绝不将文件散落根目录，已含 `\LuminaScale` 不会重复嵌套）；
+  - **可选桌面 & 开始菜单快捷方式**：目标文件夹页新增两个默认勾选复选框（桌面快捷方式 + 开始菜单快捷方式含一键卸载入口），安装时按需勾选；
+  - **4×–8× 安装提速**：采用双媒体 CAB 分流（程序/DLL/工具走 `mszip` 压缩；高熵 `.bin`/`.onnx` 大模型权重改为 `CompressionLevel="none"` 零解压直写硬盘）+ `MSIFASTINSTALL="7"` + 目录级组件合并（组件数缩减 ~70%），实测 Base（675 MB 解压量）约 **5.8 秒**、Full（1.51 GB 解压量）约 **9.7 秒** 完成安装；
+  - **零残留完整卸载**：记录 `ProductCode` 与安装目录、按最深路径优先顺序清理空目录（实测卸载约 **0.9 秒**，专属子目录与开始菜单文件夹彻底清空），并将 `LICENSE` 与 `THIRD_PARTY_LICENSES.md` 一并打包至 MSI 与便携 ZIP（`scripts/build_release.ps1`）。
+- **软件内「设置 → 关于 → 卸载软件」双重防误触确认（`lib/features/workbench/settings_dialog.dart`）**：
+  - Windows 端「设置 → 关于」新增红色 `卸载软件` 入口，采用两步防手误确认流程（第 1 步风险提示 → 第 2 步手动勾选确认框解锁红色 `确认卸载并退出` 按钮），自动定位已安装 MSI `ProductCode` 唤起系统原生卸载并优雅退出；便携版自动提示直接删除目录即可。
+
+### Added (Android)
 - **移动端存储与内存预检引擎（`lib/features/mobile/mobile_forecast.dart`）**：
   - 实时接入原生 `StatFs` 剩余可用空间（启动、回到前台、导入素材、清理缓存与每批完成后自动刷新），并自动计入 Android 相册发布临时余量（`总产出 + 最大单文件 + 15% 安全余量`）；
   - **最高优先级存储硬拦截 + 其余风险用户可执意放行**：

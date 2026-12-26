@@ -77,6 +77,12 @@ try {
                 }
             }
         }
+        foreach ($doc in @('LICENSE', 'THIRD_PARTY_LICENSES.md')) {
+            $docSrc = Join-Path $RepoRoot $doc
+            if (Test-Path -LiteralPath $docSrc) {
+                Copy-Item -LiteralPath $docSrc -Destination (Join-Path $winOutDir $doc) -Force
+            }
+        }
         $staged = Join-Path $distDir ("{0}.zip" -f [guid]::NewGuid())
         Compress-Archive -Path "$winOutDir\*" -DestinationPath $staged -CompressionLevel Optimal
         Assert-ReleaseFile $staged

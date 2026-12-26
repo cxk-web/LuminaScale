@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/smart_learning_service.dart';
@@ -560,6 +562,36 @@ class _SettingsDialogState extends State<SettingsDialog> {
                               ),
                             ),
                           ),
+                          if (Platform.isWindows)
+                            OutlinedButton.icon(
+                              key: const ValueKey('about-uninstall-btn'),
+                              onPressed: () => _startSafeUninstallFlow(context),
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 15,
+                                color: colors.error,
+                              ),
+                              label: Text(
+                                tr('卸载软件', 'Uninstall'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.error,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                side: BorderSide(
+                                  color: colors.error.withValues(alpha: 0.45),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -733,6 +765,215 @@ class _SettingsDialogState extends State<SettingsDialog> {
         ),
       ),
     );
+  }
+
+  Future<String?> _queryInstalledMsiProductCode() async {
+    if (!Platform.isWindows) return null;
+    try {
+      // 1. Fast path: explicit ProductCode written by LuminaScale v1.2.0+ installer
+      final regRes = await Process.run('reg', [
+        'query',
+        r'HKCU\Software\LuminaScale\Installer',
+        '/v',
+        'ProductCode',
+      ]);
+      if (regRes.exitCode == 0) {
+        final match = RegExp(r'\{[0-9A-Fa-f-]{36}\}')
+            .firstMatch(regRes.stdout.toString());
+        if (match != null) return match.group(0);
+      }
+      // 2. Fallback: scan standard Windows per-user Uninstall registry for LuminaScale
+      final scanRes = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        r"Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'LuminaScale*' } | Select-Object -ExpandProperty PSChildName -First 1",
+      ]);
+      if (scanRes.exitCode == 0) {
+        final match = RegExp(r'\{[0-9A-Fa-f-]{36}\}')
+            .firstMatch(scanRes.stdout.toString());
+        if (match != null) return match.group(0);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _startSafeUninstallFlow(BuildContext context) async {
+    final colors = Theme.of(context).colorScheme;
+
+    // Confirmation Step 1: Warn about uninstall scope & active jobs
+    final step1 = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: colors.error, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                tr('确认卸载 LuminaScale？', 'Uninstall LuminaScale?'),
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          tr(
+            '卸载将移除安装目录中的主程序、运行库、内置模型与桌面/开始菜单快捷方式。\n\n请先确保已保存成品并停止正在处理的任务。确定要进入下一步卸载确认吗？',
+            'Uninstalling will remove the application binaries, runtimes, bundled starter models, and shortcuts.\n\nMake sure no active jobs are running. Continue to final confirmation?',
+          ),
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.55,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('取消', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: colors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('继续卸载 (1/2)', 'Continue (1/2)')),
+          ),
+        ],
+      ),
+    );
+    if (step1 != true || !context.mounted) return;
+
+    // Confirmation Step 2: Explicit checkbox + red confirm button to prevent misclicks
+    var acknowledged = false;
+    final step2 = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setInner) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: colors.error.withValues(alpha: 0.45)),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.delete_forever_rounded, color: colors.error, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('最终确认卸载（防误触）', 'Final Uninstall Confirmation'),
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: colors.error,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  '点击下方确认后，LuminaScale 将立即关闭并启动 Windows 安装程序卸载向导。',
+                  'After confirming below, LuminaScale will close immediately and launch the Windows uninstaller.',
+                ),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.55,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setInner(() => acknowledged = !acknowledged),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: acknowledged,
+                        activeColor: colors.error,
+                        onChanged: (v) =>
+                            setInner(() => acknowledged = v ?? false),
+                      ),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            '我已确认要卸载 LuminaScale，且非误点',
+                            'I confirm I want to uninstall LuminaScale',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 12.8,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('算了，保留软件', 'Keep App')),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: colors.error),
+              onPressed: acknowledged ? () => Navigator.pop(ctx, true) : null,
+              child: Text(tr('确认卸载并退出 (2/2)', 'Uninstall & Exit (2/2)')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (step2 != true || !context.mounted) return;
+
+    final productCode = await _queryInstalledMsiProductCode();
+    if (!context.mounted) return;
+    if (productCode == null) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            tr('当前为绿色便携版', 'Portable Edition Detected'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            tr(
+              '未检测到 MSI 安装记录（您正在运行免安装便携版或开发版）。\n\n如需移除，直接关闭软件并删除程序所在文件夹即可，不会在系统留下任何注册表项。',
+              'No MSI installation record was found (portable or dev build).\n\nSimply close the app and delete its folder to remove it cleanly.',
+            ),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.55,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('我知道了', 'OK')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    await Process.start(
+      'msiexec.exe',
+      ['/x', productCode],
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
   }
 
   Widget layoutChoice(bool simple) {

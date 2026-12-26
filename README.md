@@ -1,6 +1,6 @@
 # LuminaScale — Windows & Android 本地 AI 图像/视频超分、补帧与离线音频工坊
 
-> **当前版本：`v1.2.0`（Android 存储感知、超存储硬拦截与双阶段 ETA · 已全面接入 MIT 协议与双端免责声明）**
+> **当前版本：`v1.2.0`（Windows x64 极速安装/安全卸载 + Android 存储感知/硬拦截与双阶段 ETA · 双端已接入 MIT 协议与免责声明）**
 > 仓库地址：[https://github.com/cxk-web/LuminaScale](https://github.com/cxk-web/LuminaScale)
 > 最新下载：[GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest)
 
@@ -22,15 +22,15 @@ LuminaScale 是一款基于 **Flutter + C++20（Vulkan ncnn / ONNX DirectML）+ 
 | **32 位兼容版** | [`LuminaScale-1.2.0-android-armeabi-v7a.apk`](https://github.com/cxk-web/LuminaScale/releases/download/v1.2.0/LuminaScale-1.2.0-android-armeabi-v7a.apk) | 老旧 32 位安卓机型（Android 7.0+） | 体积精简（`47.16 MB`），适配 32 位内存安全预算 |
 | **三架构通用版** | [`LuminaScale-1.2.0-android-universal.apk`](https://github.com/cxk-web/LuminaScale/releases/download/v1.2.0/LuminaScale-1.2.0-android-universal.apk) | 全架构手机 + x86_64 模拟器 / 平板 | 内含 `arm64-v8a + armeabi-v7a + x86_64`（`118.03 MB`） |
 
-### Windows x64 PC 版
+### Windows x64 PC 版（`v1.2.0` · 极速 MSI 安装 / 双重确认安全卸载）
 
-> 注：早期未内置免责声明与 MIT 许可文件的旧版 PC 发行包已下架；新版 PC 源码已内置中英双语免责声明与开源许可入口，可按下方构建命令从源码编译，或等待新版 PC 安装包发布。以下为 PC 端支持的 3 种官方构建形态说明：
+前往 [GitHub Releases](https://github.com/cxk-web/LuminaScale/releases/latest) 选择对应形态（已内置中英双语免责声明、MIT 协议与第三方许可；MSI 安装器自动创建 `LuminaScale\` 专属文件夹、支持安装期勾选桌面/开始菜单快捷方式、双媒体 CAB 5–10 秒极速安装，并支持在软件「设置 → 关于 → 卸载软件」中经双重防误触确认后零残留卸载）：
 
-| 版本 | 文件名 | 形态 | 内置模型内容 | 适用人群 |
+| 版本 | 文件名（点击直链下载） | 形态 / 体积 | 内置模型内容 | 适用人群 |
 | :--- | :--- | :---: | :--- | :--- |
-| **全量完整安装版 (Full)** | `LuminaScale-1.2.0-x64-Full-Setup.msi` | 安装版 | 全量模型库（25 组 ncnn 超分/补帧/去摩尔纹/老照片 + CodeFormer 人脸修复 + MobileCLIP2 智能识别引擎 + UVR GPU 人声分离 + RNNoise + RGT/SwinIR/UltraSharpV2 ONNX 模型与 DirectML 运行时） | 追求彻底离线一步到位、免去后续拉取模型的用户 |
-| **基础安装版 (Base)** | `LuminaScale-1.2.0-x64-Base-Setup.msi` | 安装版 | 精选 10 组基础超分/插帧模型 + **MobileCLIP2 智能识别引擎** + **RNNoise 人声降噪**（不含其余需额外拉取的重型大模型，可在软件「模型中心」按需下载） | 体积与开箱体验最均衡，推荐绝大多数用户 |
-| **便携免安装版 (Portable)** | `LuminaScale-1.2.0-windows-x64-portable.zip` | 绿色便携 | 不内置大模型（已内置 FFmpeg/FFprobe + VC143 运行库），解压即运行，模型在「模型中心」按需下载至同级 `models_cache/` | 习惯绿色免安装、U 盘随身携带或复用已有模型目录的用户 |
+| **全量完整安装版 (Full)** | [`LuminaScale-1.2.0-x64-Full-Setup.msi`](https://github.com/cxk-web/LuminaScale/releases/download/v1.2.0/LuminaScale-1.2.0-x64-Full-Setup.msi) | 安装版 · `1,157.25 MB` | 全量模型库（25 组 ncnn 超分/补帧/去摩尔纹/老照片 + CodeFormer 人脸修复 + MobileCLIP2 智能识别引擎 + UVR GPU 人声分离 + RNNoise + RGT/SwinIR/UltraSharpV2 ONNX 模型与 DirectML 运行时） | 追求彻底离线一步到位、免去后续拉取模型的用户 |
+| **基础安装版 (Base · 推荐)** | [`LuminaScale-1.2.0-x64-Base-Setup.msi`](https://github.com/cxk-web/LuminaScale/releases/download/v1.2.0/LuminaScale-1.2.0-x64-Base-Setup.msi) | 安装版 · `348.41 MB` | 精选 10 组基础超分/插帧模型 + **MobileCLIP2 智能识别引擎** + **RNNoise 人声降噪**（不含其余需额外拉取的重型大模型，可在软件「模型中心」按需下载） | 体积与开箱体验最均衡，推荐绝大多数用户 |
+| **便携免安装版 (Portable)** | [`LuminaScale-1.2.0-windows-x64-portable.zip`](https://github.com/cxk-web/LuminaScale/releases/download/v1.2.0/LuminaScale-1.2.0-windows-x64-portable.zip) | 绿色便携 · `215.20 MB` | 不内置大模型（已内置 FFmpeg/FFprobe + VC143 运行库），解压即运行，模型在「模型中心」按需下载至同级 `models_cache/` | 习惯绿色免安装、U 盘随身携带或复用已有模型目录的用户 |
 
 ---
 
